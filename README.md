@@ -1,8 +1,30 @@
 # MiniWorld
 
+![A spring morning in the city of Stormmoor](docs/overland.png)
+
 A tiny, persistent pixel-art island for the **ESP32-2432S028 "Cheap Yellow Display"**.
 Tribes live, farm, trade, fall ill, split apart and grow from camps into cities, whether you watch or not.
 You mostly observe, but there are a few god powers.
+
+## Quick start
+
+1. Install [PlatformIO](https://platformio.org/install) (the VS Code extension, or `pip install platformio`).
+2. Plug the CYD in over USB and flash it from this folder:
+   ```bash
+   pio run -e cyd -t upload
+   ```
+   (PlatformIO finds the port itself; add `--upload-port COM3` if you have several boards.)
+3. On first boot, tap the four crosses to calibrate the touch screen. A new island is generated and starts living.
+4. Leave it running. After a minute without touches, the camera tours the island by itself.
+   **Tap** a villager to follow them, **drag** to look around, **long-press** to zoom, and tap the **☰ tab**
+   (top right) for the menu: island map, tribes, chronicle, god powers and settings.
+
+The island saves itself every 5 minutes and carries on after a power cut. The rest of this page explains how it all
+works, when you want to know.
+
+| The whole island | A tribe up close |
+|---|---|
+| ![Island map: four cities, a camp and an outlaw band](docs/island-map.png) | ![Tribe page: leader, faith, stocks, crime, research, discoveries and members](docs/tribe-detail.png) |
 
 ## The world
 
