@@ -1,0 +1,26 @@
+# PlatformIO build output and caches
+.pio/
+.pioenvs/
+.piolibdeps/
+
+# Editor / IDE
+.vscode/
+.idea/
+*.code-workspace
+
+# Python
+__pycache__/
+*.pyc
+
+# Screenshots and captures from tools/cyd.py
+*.png
+!docs/**/*.png
+
+# OS clutter
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local backups
+backup*/
+*.bak
