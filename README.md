@@ -30,9 +30,10 @@ works, when you want to know.
 
 - **Island**: 96×96 tiles, procedurally generated. It has beaches, meadows with berry bushes, deciduous and pine
   forests, rocky hills and mountain ranges. Seasons recolour everything, and in winter it snows.
-- **Time**: 1 day = 3 min, 1 season = 4 days, 1 year = 16 days (48 min) at x1 speed. In testing, the first
-  Village appears around year 4 (about 3 h), the first Town around year 7 (about 6 h), and Cities around years
-  11–12 (about 9 h). Villagers wake at dawn,
+- **Time**: 1 day = 3 min, 1 season = 12 days (36 min), 1 year = 48 days (2.4 h) at x1 speed. Crops take about a
+  week to ripen (two in autumn), buildings take days of work, discoveries take a long time, and people age two
+  years per island year, so a child takes about 6 island years (14 h at x1) to grow up. The early camps and hamlets
+  get plenty of time before villages, towns and cities appear. Villagers wake at dawn,
   work and haul goods, walk home at dusk and sleep. At night the windows glow.
 - **Villagers** have names, ages, jobs and needs: farmer, woodcutter, miner, fisher, hunter, gatherer, builder
   and trader, plus the specialists that discoveries and buildings unlock (doctor, surgeon, teacher, priest, herder,
@@ -234,8 +235,8 @@ filling up.
 - **Sentences** depend on the crime, the record (repeat offenders are treated far more harshly), the offender's
   standing (leaders' families, the wealthy, soldiers, traders and the educated get off lighter) and the ruler's
   temper (Hotheads, sociopaths and the impatient are harsh; the empathic, nurturing and patient are lenient; the
-  pious would rather banish than hang). Possible sentences: a short spell in jail (4–8 days, about 1–2 seasons), a long
-  one (1–5 years), **banishment** (cast out to the outlaws, or onto a boat never to be seen again), or death (hanged,
+  pious would rather banish than hang). Possible sentences: a short spell in jail (4–8 days), a long one (16–80 days,
+  about 1–7 seasons), **banishment** (cast out to the outlaws, or onto a boat never to be seen again), or death (hanged,
   or beheaded by a Hothead). With no room in the cells, a short sentence becomes a flogging and a long one
   banishment.
 - **Corruption**: a greedy, devious or sly ruler, and crime and wealth around them, make justice for sale. The rich

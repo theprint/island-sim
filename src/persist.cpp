@@ -142,6 +142,20 @@ static bool migrateV7(File& f) {
   return true;
 }
 
+// ---- v8 -> v9: seasons went from 4 to 12 days. Dates and ages are counted in days, so they're stretched to keep
+// everyone the same age and the island on the same date (Y28 Spring day 4 stays Y28 Spring day 4).
+static uint32_t newDay(uint32_t d) {  // old 16-day year -> new 48-day year
+  const uint32_t oldSeason = 4, oldYear = 16;
+  return d / oldYear * DAYS_PER_YEAR + (d % oldYear) / oldSeason * DAYS_PER_SEASON + (d % oldSeason) * (DAYS_PER_SEASON / oldSeason);
+}
+static void rescaleCalendar() {
+  W.tick = newDay(W.tick / TICKS_PER_DAY) * TICKS_PER_DAY + W.tick % TICKS_PER_DAY;
+  for (int i = 0; i < MAX_VILLAGERS; i++) W.v[i].ageDays = (uint16_t)(W.v[i].ageDays * 3u > 65535u ? 65535u : W.v[i].ageDays * 3u);
+  for (int k = 0; k < MAX_TRIBES; k++) W.t[k].founded = (uint16_t)newDay(W.t[k].founded);
+  for (int c = 0; c < CHRON_N; c++) W.chron[c].day = (uint16_t)newDay(W.chron[c].day);
+  Serial.println("calendar stretched to 12-day seasons");
+}
+
 bool loadWorld() {
   if (!fsOk) return false;
   const char* path = LittleFS.exists("/world.bin") ? "/world.bin" : (LittleFS.exists("/world.tmp") ? "/world.tmp" : nullptr);
@@ -150,15 +164,24 @@ bool loadWorld() {
   if (!f) return false;
   uint32_t hdr[2];
   f.read((uint8_t*)hdr, sizeof(hdr));
-  if (hdr[0] == WORLD_MAGIC && (hdr[1] == 6 || hdr[1] == 7)) {
-    bool ok = hdr[1] == 6 ? migrateV6(f) : migrateV7(f);
+  if (hdr[0] == WORLD_MAGIC && (hdr[1] == 6 || hdr[1] == 7 || hdr[1] == 8)) {
+    bool ok;
+    if (hdr[1] == 6) ok = migrateV6(f);
+    else if (hdr[1] == 7) ok = migrateV7(f);
+    else {  // v8 has today's layout, only the old calendar
+      ok = (size_t)f.size() == sizeof(W);
+      if (ok) { f.seek(0); ok = f.read((uint8_t*)&W, sizeof(W)) == sizeof(W); }
+    }
     f.close();
     if (!ok) {  // never lose an island: keep the old save aside before a new one is made
       LittleFS.remove("/world.bak");
       LittleFS.rename(path, "/world.bak");
       Serial.println("migration failed; old save kept as /world.bak");
+      return false;
     }
-    return ok;
+    rescaleCalendar();
+    W.version = WORLD_VERSION;
+    return true;
   }
   if (hdr[0] == WORLD_MAGIC && hdr[1] != WORLD_VERSION) {
     f.close();

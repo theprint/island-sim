@@ -214,31 +214,31 @@ static const BInfo BI[B_COUNT] = {
 
 #define TB(t) (1u << (t))
 const TechInfo techInfo[TC_COUNT] = {
-    {"Stonework", 50, 0, FL_CRAFT, "Wells; miners haul more"},
-    {"Herbalism", 60, 0, FL_LORE, "Clinic & doctors"},
-    {"Husbandry", 70, 0, FL_FOOD, "Pasture & herders"},
-    {"Writing", 80, 0, FL_LORE, "School, library, teachers"},
-    {"Masonry", 100, TB(TC_STONEWORK), FL_CRAFT, "Stone houses, towers"},
-    {"Irrigation", 90, TB(TC_STONEWORK), FL_FOOD, "Bigger harvests"},
-    {"Boatbuilding", 90, 0, FL_FOOD, "Docks & boats"},
-    {"Theology", 110, TB(TC_WRITING), FL_LORE, "Temple & priests"},
-    {"Currency", 120, TB(TC_WRITING), FL_CRAFT, "Market, richer caravans"},
-    {"Smithing", 130, TB(TC_MASONRY), FL_CRAFT, "Workshop & smiths"},
-    {"Medicine", 260, TB(TC_HERBALISM) | TB(TC_WRITING), FL_LORE, "Hospital & surgeons"},
-    {"Road building", 220, TB(TC_MASONRY), FL_CRAFT, "Paved roads"},
-    {"Astronomy", 320, TB(TC_THEOLOGY) | TB(TC_WRITING), FL_LORE, "Faster research, weather lore"},
-    {"Engineering", 400, TB(TC_SMITHING) | TB(TC_ROADS), FL_CRAFT, "Master builders; cities"},
-    {"Preservation", 450, TB(TC_HUSBANDRY), FL_FOOD, "Smoked & salted food keeps"},
-    {"Tanning", 350, TB(TC_HUSBANDRY), FL_FOOD, "Hides from game, warm furs"},
-    {"Crop rotation", 800, TB(TC_IRRIGATION), FL_FOOD, "Richer fields, less blight"},
-    {"Mysticism", 550, TB(TC_THEOLOGY), FL_LORE, "Seers foretell storms"},
-    {"Alchemy", 1400, TB(TC_MYSTICISM) | TB(TC_HERBALISM), FL_LORE, "Elixirs: cures, long lives"},
-    {"Occultism", 2400, TB(TC_ALCHEMY) | TB(TC_ASTRONOMY), FL_LORE, "Rites that calm the storms"},
-    {"Weaponry", 600, TB(TC_SMITHING), FL_WAR, "Barracks & soldiers"},
-    {"Tactics", 1400, TB(TC_WEAPONRY) | TB(TC_WRITING), FL_WAR, "Disciplined soldiers"},
-    {"Fortification", 2200, TB(TC_TACTICS) | TB(TC_ENGINEERING), FL_WAR, "Walls: raiders fear the town"},
-    {"Sanitation", 1800, TB(TC_ENGINEERING) | TB(TC_MEDICINE), FL_CRAFT, "Bathhouse, cleaner streets"},
-    {"Feudal law", 1200, TB(TC_CURRENCY), FL_CRAFT, "Courts, vassals & fealty"},
+    {"Stonework", 100, 0, FL_CRAFT, "Wells; miners haul more"},
+    {"Herbalism", 120, 0, FL_LORE, "Clinic & doctors"},
+    {"Husbandry", 140, 0, FL_FOOD, "Pasture & herders"},
+    {"Writing", 160, 0, FL_LORE, "School, library, teachers"},
+    {"Masonry", 200, TB(TC_STONEWORK), FL_CRAFT, "Stone houses, towers"},
+    {"Irrigation", 180, TB(TC_STONEWORK), FL_FOOD, "Bigger harvests"},
+    {"Boatbuilding", 180, 0, FL_FOOD, "Docks & boats"},
+    {"Theology", 220, TB(TC_WRITING), FL_LORE, "Temple & priests"},
+    {"Currency", 240, TB(TC_WRITING), FL_CRAFT, "Market, richer caravans"},
+    {"Smithing", 260, TB(TC_MASONRY), FL_CRAFT, "Workshop & smiths"},
+    {"Medicine", 520, TB(TC_HERBALISM) | TB(TC_WRITING), FL_LORE, "Hospital & surgeons"},
+    {"Road building", 440, TB(TC_MASONRY), FL_CRAFT, "Paved roads"},
+    {"Astronomy", 640, TB(TC_THEOLOGY) | TB(TC_WRITING), FL_LORE, "Faster research, weather lore"},
+    {"Engineering", 800, TB(TC_SMITHING) | TB(TC_ROADS), FL_CRAFT, "Master builders; cities"},
+    {"Preservation", 900, TB(TC_HUSBANDRY), FL_FOOD, "Smoked & salted food keeps"},
+    {"Tanning", 700, TB(TC_HUSBANDRY), FL_FOOD, "Hides from game, warm furs"},
+    {"Crop rotation", 1600, TB(TC_IRRIGATION), FL_FOOD, "Richer fields, less blight"},
+    {"Mysticism", 1100, TB(TC_THEOLOGY), FL_LORE, "Seers foretell storms"},
+    {"Alchemy", 2800, TB(TC_MYSTICISM) | TB(TC_HERBALISM), FL_LORE, "Elixirs: cures, long lives"},
+    {"Occultism", 4800, TB(TC_ALCHEMY) | TB(TC_ASTRONOMY), FL_LORE, "Rites that calm the storms"},
+    {"Weaponry", 1200, TB(TC_SMITHING), FL_WAR, "Barracks & soldiers"},
+    {"Tactics", 2800, TB(TC_WEAPONRY) | TB(TC_WRITING), FL_WAR, "Disciplined soldiers"},
+    {"Fortification", 4400, TB(TC_TACTICS) | TB(TC_ENGINEERING), FL_WAR, "Walls: raiders fear the town"},
+    {"Sanitation", 3600, TB(TC_ENGINEERING) | TB(TC_MEDICINE), FL_CRAFT, "Bathhouse, cleaner streets"},
+    {"Feudal law", 2400, TB(TC_CURRENCY), FL_CRAFT, "Courts, vassals & fealty"},
 };
 
 static bool canBuild(int k, int type) {
@@ -677,7 +677,7 @@ static bool pTill(int x, int y, void* c) {
 
 static bool canPlant() {
   int s = curSeason();
-  return s == SPRING || (s == SUMMER && dayOfSeason() <= 3);
+  return s == SPRING || (s == SUMMER && dayOfSeason() <= DAYS_PER_SEASON / 2);
 }
 
 static void startWork(Villager& v, uint8_t task, int dur) {
@@ -1089,8 +1089,9 @@ static void finishWork(Villager& v, int idx) {
       if (v.task == 1 && t.res == CROP_RIPE) {
         t.res = 0;
         v.carry = R_FOOD;
-        v.carryAmt = 4 + T.era + (W.rainTicks ? 1 : 0) + (hasTech(T, TC_IRRIGATION) ? 2 : 0) + (hasPers(v, PT_GREEN) ? 2 : 0) +
-                     (hasTech(T, TC_ROTATION) ? 2 : 0);
+        // (crops take a week to ripen, so a harvest is a big one)
+        v.carryAmt = (4 + T.era + (W.rainTicks ? 1 : 0) + (hasTech(T, TC_IRRIGATION) ? 2 : 0) + (hasPers(v, PT_GREEN) ? 2 : 0) +
+                      (hasTech(T, TC_ROTATION) ? 2 : 0)) * 3 / 2;
         if (seen) fxTile(FX_DUST, v.tx, v.ty);
       } else if (v.task == 2 && t.res == 0 && canPlant()) {
         t.res = 1;
@@ -1145,9 +1146,10 @@ static void finishWork(Villager& v, int idx) {
     case J_BUILDER: {
       if (!T.project) break;
       Building& b = W.b[T.project - 1];
-      b.progress = imin(100, b.progress + 8 + (ws ? 5 : 0) + (hasTech(T, TC_ENGINEERING) ? 6 : 0) +
-                                 (T.trait == TR_BUILDER ? 3 : 0) + (hasPers(v, PT_STRONG) ? 3 : 0) +
-                                 (hasPers(v, PT_LAZY) ? -3 : 0));
+      // (half the old pace: a building takes a few days of work, longer for a lone builder)
+      b.progress = imin(100, b.progress + imax(1, (8 + (ws ? 5 : 0) + (hasTech(T, TC_ENGINEERING) ? 6 : 0) +
+                                                   (T.trait == TR_BUILDER ? 3 : 0) + (hasPers(v, PT_STRONG) ? 3 : 0) +
+                                                   (hasPers(v, PT_LAZY) ? -3 : 0)) / 2));
       if (seen && rndi(2)) fxTile(FX_DUST, b.x, b.y);
       if (followed) sfx(SFX_BUILD);
       if (b.progress >= 100) {
@@ -1949,7 +1951,7 @@ static void assignJobs(int k) {
   // stop hoarding: cutters and miners rest once the stockpile is comfortable
   // (but firewood for the winter comes first: each home burns a load or two a night)
   bool cold = season == AUTUMN || season == WINTER;
-  int winterWood = cold ? T.pop * 2 + 20 : 0;
+  int winterWood = cold ? T.pop * 6 + 40 : 0;  // a 12-night winter burns a lot of wood
   int woodCap = 60 + T.era * 50 + winterWood, stoneCap = 40 + T.era * 50 + T.repairs * 2;
   w[J_WOOD] = T.wood < 20 + T.era * 10 + winterWood ? 4 + (winterWood ? 2 : 0) : (T.wood < woodCap ? 2 : 0);
   w[J_MINER] = T.era >= 1 ? (T.stone < 25 + T.era * 10 ? 3 : (T.stone < stoneCap ? 1 : 0))
@@ -2200,12 +2202,12 @@ static void tradeDecision(int k) {
   int need = R_NONE, offer = R_NONE;
   bool cold = curSeason() == AUTUMN || curSeason() == WINTER;
   if (T.food < T.pop * 3) need = R_FOOD;
-  else if (T.wood < 15 + (cold ? T.pop : 0)) need = R_WOOD;
+  else if (T.wood < 15 + (cold ? T.pop * 3 : 0)) need = R_WOOD;
   else if (T.era >= 1 && T.stone < 15) need = R_STONE;
   else if (cold && T.pelts < T.pop / 4) need = R_PELT;  // furs for the winter
   if (T.pelts > T.pop / 3 + 2) offer = R_PELT;
   else if (T.food > T.pop * 6 + 10) offer = R_FOOD;
-  else if (T.wood > 40 + (cold ? T.pop * 2 : 0)) offer = R_WOOD;
+  else if (T.wood > 40 + (cold ? T.pop * 6 : 0)) offer = R_WOOD;
   else if (T.stone > 35) offer = R_STONE;
 
   int bestP = -1, bestScore = -1000, bestWant = R_NONE;
@@ -2915,7 +2917,7 @@ static void winterDaily(int k) {
   int burn = need - furs;
   int used = imin(burn, imax(0, (int)T.wood));
   T.wood -= used;
-  T.pelts -= T.pelts / 16;  // furs wear out
+  T.pelts -= T.pelts / (16 * SEASON_SCALE);  // furs wear out (over the whole winter, as before)
   int shortfall = burn - used;
   int was = T.cold;
   T.cold = (uint8_t)imin(255, shortfall);
@@ -3404,7 +3406,7 @@ static void sackHideout(int si) {
         continue;
       }
       if (cellsFree(town) > 0 && chance(350)) {  // taken alive, to face the town's justice
-        imprison(i, town, YEARS(2) + rndi(YEARS(2)));
+        imprison(i, town, 32 + rndi(32));  // (in days, as before the seasons grew longer)
         chronicle(town, B.cx, B.cy, "Bandit %s is jailed in %s", dn, T.name);
       } else killVillager(i, "a raid");
       continue;
@@ -3519,7 +3521,7 @@ static void sentence(int vi, int pun, int days, const char* what) {
     case PUN_LONG:
       if (cellsFree(k) > 0 && imprison(vi, k, days)) {
         if (pun == PUN_SHORT) chronicle(k, v.x, v.y, "%s jailed %d days for %s", nm, days, what);
-        else chronicle(k, v.x, v.y, "%s jailed %d years for %s", nm, (days + 8) / DAYS_PER_YEAR, what);
+        else chronicle(k, v.x, v.y, "%s jailed %d seasons for %s", nm, (days + DAYS_PER_SEASON / 2) / DAYS_PER_SEASON, what);
       } else if (transferPrisoner(vi, k, days)) {
       } else if (pun == PUN_SHORT) whip(vi, what);
       else { chronicle(k, v.x, v.y, "%s banished for %s", nm, what); banish(vi, what); }
@@ -3808,7 +3810,8 @@ static void custodyDaily() {
     }
     if (v.sentence) v.sentence--;
     if (!v.sentence) {
-      if (v.served >= YEARS(2) || g_follow == i) chronicle(k, v.x, v.y, "%s walks free after %d years", nm, v.served / DAYS_PER_YEAR);
+      if (v.served >= 32 || g_follow == i)
+        chronicle(k, v.x, v.y, "%s walks free after %d seasons", nm, (v.served + DAYS_PER_SEASON / 2) / DAYS_PER_SEASON);
       setFree(i);
     }
   }
@@ -4228,7 +4231,8 @@ static void tribeDaily(int k) {
       if (!d.alive || d.tribe != k) continue;
       if (T.pop + born >= T.housing) break;
       int c = compat(m, d);  // happy couples have more children
-      if (!chance(55 + T.happiness / 2 + c * 8 + (tribeHas(k, B_HOSPITAL) && jobCount(k, J_SURGEON) ? 25 : 0) - T.infamy / 2)) continue;
+      // (odds per day, scaled so a couple has as many children per year as before the seasons grew longer)
+      if (rndi(1000 * SEASON_SCALE) >= 55 + T.happiness / 2 + c * 8 + (tribeHas(k, B_HOSPITAL) && jobCount(k, J_SURGEON) ? 25 : 0) - T.infamy / 2) continue;
       int b = spawnVillager(k, m.x, m.y, 0);
       if (b < 0) break;
       rollTraits(W.v[b], &m, &d);
@@ -4335,7 +4339,7 @@ static void tribeDaily(int k) {
   }
 
   // blight: a small chance each growing season (about one year in four); it spreads unless farmers burn it
-  if (season != WINTER && T.farms >= 5 && chance(hasTech(T, TC_ROTATION) ? 10 : 22)) {
+  if (season != WINTER && T.farms >= 5 && rndi(1000 * SEASON_SCALE) < (hasTech(T, TC_ROTATION) ? 10 : 22)) {
     for (int tries = 0; tries < 60; tries++) {
       int x = T.cx + rndi(21) - 10, y = T.cy + rndi(21) - 10;
       if (inMap(x, y) && terr(x, y) == T_FARM && tileAt(x, y).res > 0 && tileAt(x, y).res < CROP_RIPE) {
@@ -4404,7 +4408,7 @@ static void villagersDaily() {
     if (v.ageDays < YEARS(2)) {
       int p = T.filth / 6 + (v.cold ? 15 : 0) + (T.famine ? 25 : 0) + ((v.flags & VF_SICK) ? 20 : 0) -
               (tribeHas(v.tribe, B_HOSPITAL) ? 4 : 0);
-      if (p > 0 && chance(p)) { killVillager(i, "infant fever"); continue; }
+      if (p > 0 && rndi(1000 * SEASON_SCALE) < p) { killVillager(i, "infant fever"); continue; }  // (per year, as before)
     }
     int yrs = ageYears(v);
     if (yrs >= 46) {
@@ -4412,7 +4416,7 @@ static void villagersDaily() {
       if (hasPers(v, PT_HARDY)) p = p * 2 / 3;
       if (hasPers(v, PT_SICKLY)) p = p * 3 / 2;
       if (hasTech(T, TC_ALCHEMY)) p = p * 3 / 4;  // elixirs of long life (some of them even work)
-      if (chance(p)) { killVillager(i, "old age"); continue; }
+      if (rndi(1000 * SEASON_SCALE) < p) { killVillager(i, "old age"); continue; }  // (per year, as before)
     }
     // house assignment check (a prisoner's "home" is the jail, a captive's the bandit camp)
     if (v.home && !inCustody(v)) {
@@ -4639,7 +4643,7 @@ static void dailyUpdate() {
   if (W.faith < FAITH_MAX) W.faith++;
   // weather: every fourth year is wet and stormy
   if (!W.rainTicks && chance((season == SUMMER ? 70 : 170) * (stormYear() ? 2 : 1))) W.rainTicks = 250 + rndi(650);
-  if (!W.stormTicks && chance(stormYear() ? (season == SUMMER ? 150 : 250) : 20)) {
+  if (!W.stormTicks && rndi(1000 * SEASON_SCALE) < (stormYear() ? (season == SUMMER ? 150 : 250) : 20)) {
     W.stormTicks = 300 + rndi(400);
     W.rainTicks = imax(W.rainTicks, W.stormTicks);
     W.droughtDays = 0;
@@ -4651,11 +4655,11 @@ static void dailyUpdate() {
   wolvesDaily();
   castawayDaily();
   if (W.droughtDays) W.droughtDays--;
-  else if (season == SUMMER && chance(30)) {
+  else if (season == SUMMER && rndi(1000 * SEASON_SCALE) < 30) {
     W.droughtDays = 5;
     chronicle(-1, MAP_W / 2, MAP_H / 2, "A drought parches the island");
   }
-  if (season == SUMMER && !W.rainTicks && chance(W.droughtDays ? 150 : 30)) igniteRandomForest();
+  if (season == SUMMER && !W.rainTicks && rndi(1000 * SEASON_SCALE) < (W.droughtDays ? 150 : 30)) igniteRandomForest();
 
   tribeCounts();
   countFarms();
@@ -4744,12 +4748,13 @@ static void scanTiles() {
         break;
       case T_FARM:
         if (t.res >= 1 && t.res < CROP_RIPE) {
-          int g = season == SPRING || season == SUMMER ? 2 : (season == AUTUMN ? 1 : 0);
+          // about a week from seed to harvest in spring and summer, twice that in autumn
+          int g = season == SPRING || season == SUMMER ? 1 : (season == AUTUMN && pass2 ? 1 : 0);
           if (W.droughtDays && pass2) {
             uint8_t o = t.meta & 7;  // weather lore lets astronomers ration water through droughts
             if (!(o && hasTech(W.t[o - 1], TC_ASTRONOMY))) g = 0;
           }
-          if (W.rainTicks && g) g++;
+          if (W.rainTicks && g && pass2) g++;
           t.res = imin(CROP_RIPE, t.res + g);
         } else if (t.res == CROP_BLIGHT) {
           for (int d = 0; d < 4; d++) {

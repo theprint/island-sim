@@ -29,8 +29,9 @@
 // ---------------------------------------------------------------- time
 #define TICKS_PER_SEC 5
 #define TICKS_PER_DAY 900            // 3 min per day at 1x
-#define DAYS_PER_SEASON 4
-#define DAYS_PER_YEAR 16             // 48 min per year at 1x
+#define DAYS_PER_SEASON 12
+#define DAYS_PER_YEAR 48             // 2.4 h per year at 1x
+#define SEASON_SCALE 3               // seasons are 3x longer than the original 4-day ones: per-year odds are divided by this
 #define SCAN_PERIOD 30               // ticks per full rolling tile scan
 #define YEARS(n) ((n) * DAYS_PER_YEAR)
 #define ADULT_DAYS YEARS(12)
@@ -218,7 +219,7 @@ struct Chron { uint16_t day; uint8_t tribe; uint8_t x, y; char text[43]; };
 struct Settings { uint8_t speed, zoom, sound, bright, tour, pad[3]; };
 
 #define WORLD_MAGIC 0x4D575244u
-#define WORLD_VERSION 8u
+#define WORLD_VERSION 9u
 #define FAITH_MAX 20
 
 struct World {
