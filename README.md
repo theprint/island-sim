@@ -64,7 +64,6 @@ works, when you want to know.
   | Sickly | — | sickens easily |
   | Restless | trader, hunter | first to join an exodus; moves to friendly tribes |
   | Green-thumbed | farmer, herder | bigger harvests |
-
   | Reckless | woodcutter, hunter | works fast, has accidents (sometimes fatal); eager raider |
   | Calculated | surgeon, trader, miner | good deals, rarely caught; adds knowledge |
   | Empathic | doctor, priest, teacher | lifts morale; never starts fights; talks fights down |
