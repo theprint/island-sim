@@ -5191,6 +5191,20 @@ static void dailyUpdate() {
   // flocks: each pasture keeps three sheep, but the island's flocks are capped so wild game and wolves keep room
   int animals = 0, flock = animalCount(A_SHEEP);
   for (int i = 0; i < MAX_ANIMALS; i++) animals += W.a[i].alive;
+  if (flock > SHEEP_CAP) {  // too many mouths on the pastures: the herders slaughter one for the pot
+    int off = rndi(MAX_ANIMALS);
+    for (int n = 0; n < MAX_ANIMALS; n++) {
+      Animal& s = W.a[(n + off) % MAX_ANIMALS];
+      if (!s.alive || s.type != A_SHEEP) continue;
+      if (s.home && W.b[s.home - 1].type == B_PASTURE && W.b[s.home - 1].tribe < MAX_TRIBES) {
+        Tribe& O = W.t[W.b[s.home - 1].tribe];
+        O.food = imin(30000, O.food + 6);
+        eat(O, FG_MEAT, 6);
+      }
+      s.alive = 0; flock--; animals--;
+      break;
+    }
+  }
   for (int b = 0; b < MAX_BUILDINGS && animals < MAX_ANIMALS - 8 && flock < SHEEP_CAP; b++) {
     if (W.b[b].type != B_PASTURE || W.b[b].progress < 100) continue;
     int n = 0;
