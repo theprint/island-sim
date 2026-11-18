@@ -722,7 +722,8 @@ static void drawTribeDetail(Canvas& c) {
                   : (v.job == J_SOLDIER || v.job == J_GUARD || v.job == J_BANDIT) ? RGB565(230, 150, 130)
                   : (v.job >= J_DOCTOR ? RGB565(255, 190, 230) : C_DIM);
     cvText(c, 102, y, role, rc);
-    snprintf(b, sizeof(b), "%s/%s", persName(v.pers[0]), persName(v.pers[1]));
+    if (v.pers[1] == PT_YOUNG) snprintf(b, sizeof(b), "%s/..", persName(v.pers[0]));
+    else snprintf(b, sizeof(b), "%s/%s", persName(v.pers[0]), persName(v.pers[1]));
     cvText(c, 170, y, b, RGB565(255, 170, 220));
   }
   detailContentH = y + detailScroll - top + 30;
@@ -913,8 +914,13 @@ static void drawFollowPanel(Canvas& c) {
     cvText(c, px, y + 27, b, outlaw ? RGB565(190, 190, 200) : RGB565(240, 130, 110));
   }
   // personality and what it suits them for
-  snprintf(b, sizeof(b), "%s & %s", persName(v.pers[0]), persName(v.pers[1]));
-  x = cvText(c, 24, y + 38, b, RGB565(255, 170, 220));
+  if (v.pers[1] == PT_YOUNG) {  // the second trait is still forming
+    x = cvText(c, 24, y + 38, persName(v.pers[0]), RGB565(255, 170, 220));
+    x = cvText(c, x, y + 38, " & still growing", C_DIM);
+  } else {
+    snprintf(b, sizeof(b), "%s & %s", persName(v.pers[0]), persName(v.pers[1]));
+    x = cvText(c, 24, y + 38, b, RGB565(255, 170, 220));
+  }
   if (chief) {
     snprintf(b, sizeof(b), "  leads as a %s", traitName(W.t[v.tribe].trait));
     cvText(c, x, y + 38, b, C_ACCENT);

@@ -133,7 +133,7 @@ struct Villager {
   uint8_t stuck;
   uint8_t task;       // sub-task for current job
   uint8_t edu;        // schooling received (>= EDU_EDUCATED = educated)
-  uint8_t pers[2];    // two personality traits (Pers), never equal or opposed
+  uint8_t pers[2];    // two personality traits (Pers), never equal or opposed; a child's second is PT_YOUNG
   uint8_t cold;       // nights spent without heat this winter
   uint8_t sentence;   // days left in a cell (or until a ransom is due)
   uint8_t served;     // days spent in captivity so far
@@ -151,6 +151,7 @@ enum Pers { PT_NURTURING, PT_SLY, PT_STRONG, PT_CURIOUS, PT_PIOUS, PT_BRAVE, PT_
             PT_QUARREL, PT_CHARMING, PT_CLEVER, PT_HARDY, PT_SICKLY, PT_RESTLESS, PT_GREEN,
             PT_RECKLESS, PT_CALCULATED, PT_EMPATHIC, PT_SOCIOPATH, PT_OPTIMIST, PT_PESSIMIST, PT_PATIENT, PT_IMPATIENT,
             PT_PRINCIPLED, PT_DEVIOUS, PT_COUNT };
+#define PT_YOUNG 255   // second trait not formed yet: upbringing decides it when the child comes of age
 inline bool hasPers(const Villager& v, int p) { return v.pers[0] == p || v.pers[1] == p; }
 const char* persName(uint8_t p);
 int persOpposite(int p);                                     // the opposing trait, or -1
@@ -158,7 +159,7 @@ void rollTraits(Villager& c, const Villager* mom, const Villager* dad);
 int compat(const Villager& a, const Villager& b);            // how well two people get along (-8..+6)
 int talent(const Villager& v, int job);                      // -4..+4 aptitude for a job from personality
 void ensureTraits();                                         // repair villagers with missing/invalid traits
-
+void comeOfAge(Villager& v);                                 // form the second trait from the child's upbringing
 // ---------------------------------------------------------------- animals
 enum AType : uint8_t { A_DEER, A_BOAR, A_SHEEP, A_WOLF, A_BEAR, A_COUNT };
 // home: pasture building + 1 (sheep) / days since the last meal (wolves)
@@ -236,7 +237,7 @@ struct Chron { uint16_t day; uint8_t tribe; uint8_t x, y; char text[43]; };
 struct Settings { uint8_t speed, zoom, sound, bright, tour, pad[3]; };
 
 #define WORLD_MAGIC 0x4D575244u
-#define WORLD_VERSION 10u
+#define WORLD_VERSION 11u
 #define FAITH_MAX 20
 
 struct World {

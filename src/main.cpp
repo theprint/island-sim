@@ -246,8 +246,17 @@ static void printStats() {
                   T.filth, T.crime, T.cold, T.repairs, T.fireB, T.pelts, T.roads, T.liege - 1, vassalCount(k), T.threat,
                   T.births, T.deaths);
     int captives = 0;
-    for (int i = 0; i < MAX_VILLAGERS; i++)
-      if (W.v[i].alive && (W.v[i].flags & VF_CAPTIVE) && (T.outlaw ? W.v[i].aux == k : W.v[i].tribe == k)) captives++;
+    int rogues = 0, upright = 0, young = 0;  // adults with a thief's temperament / principled ones / traits still forming
+    for (int i = 0; i < MAX_VILLAGERS; i++) {
+      const Villager& v = W.v[i];
+      if (v.alive && (v.flags & VF_CAPTIVE) && (T.outlaw ? v.aux == k : v.tribe == k)) captives++;
+      if (!v.alive || v.tribe != k) continue;
+      if (v.pers[1] == PT_YOUNG) { young++; continue; }
+      if (v.ageDays < ADULT_DAYS) continue;
+      if (hasPers(v, PT_PRINCIPLED)) upright++;
+      else if (hasPers(v, PT_GREEDY) || hasPers(v, PT_DEVIOUS) || hasPers(v, PT_SOCIOPATH)) rogues++;
+    }
+    Serial.printf("    traits rogues %d principled %d forming %d\n", rogues, upright, young);
     Serial.printf("    larder grain %d veg %d fruit %d barley %d hops %d flour %d ale %d wine %d  diet %d/5 [%u %u %u %u %u]  "
                   "Mi%d Ba%d Br%d In%d\n",
                   T.grain, T.veg, T.fruit, T.barley, T.hops, T.flour, T.ale, T.wine, T.variety, T.eaten[0], T.eaten[1],

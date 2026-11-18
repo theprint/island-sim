@@ -396,12 +396,14 @@ void rollTraits(Villager& c, const Villager* mom, const Villager* dad) {
   }
   if (n < 2 || !persOk(pick[0], pick[1])) { pick[0] = PT_CURIOUS; pick[1] = PT_OPTIMIST; }
   c.pers[0] = pick[0]; c.pers[1] = pick[1];
+  if (c.ageDays < ADULT_DAYS) c.pers[1] = PT_YOUNG;  // born with one; the world they grow up in shapes the other
 }
 
 // How well two people get along: kindred spirits like each other, opposites grate.
 int compat(const Villager& a, const Villager& b) {
   int s = 0;
   for (int i = 0; i < 2; i++) {
+    if (a.pers[i] >= PT_COUNT) continue;                  // not formed yet
     if (hasPers(b, a.pers[i])) s += 2;                    // shared trait
     if (hasPers(b, persOpposite(a.pers[i]))) s -= 3;      // opposing trait
   }
@@ -453,8 +455,8 @@ static const int8_t TALENT[J_COUNT][PT_COUNT] = {
 int talent(const Villager& v, int job) {
   if (job < 0 || job >= J_COUNT) return 0;
   int a = v.pers[0], b = v.pers[1];
-  if (a == b || a >= PT_COUNT || b >= PT_COUNT) return 0;
-  return TALENT[job][a] + TALENT[job][b];
+  if (a == b || a >= PT_COUNT) return 0;
+  return TALENT[job][a] + (b < PT_COUNT ? TALENT[job][b] : 0);  // apprentices have only the one trait so far
 }
 
 // work duration scaled by talent and temperament
@@ -472,7 +474,9 @@ void ensureTraits() {
   for (int i = 0; i < MAX_VILLAGERS; i++) {
     Villager& v = W.v[i];
     if (!v.alive) continue;
-    if (v.pers[0] >= PT_COUNT || v.pers[1] >= PT_COUNT || !persOk(v.pers[0], v.pers[1])) rollTraits(v, nullptr, nullptr);
+    bool young = v.pers[1] == PT_YOUNG && v.ageDays < ADULT_DAYS && v.pers[0] < PT_COUNT;
+    if (!young && (v.pers[0] >= PT_COUNT || v.pers[1] >= PT_COUNT || !persOk(v.pers[0], v.pers[1])))
+      rollTraits(v, nullptr, nullptr);
     if (v.partner) {
       const Villager& p = W.v[v.partner - 1];
       if (!p.alive || p.partner != i + 1 || p.tribe != v.tribe) v.partner = 0;
@@ -4636,6 +4640,106 @@ static void tribeDaily(int k) {
   }
 }
 
+// ---- coming of age: a child is born with one trait, and the second grows out of how and where they were raised.
+// Everything they grew up around is weighed once, the three likeliest traits are kept (never the one they already
+// have, nor its opposite), and chance picks among those. Hard times breed hard people, crime-ridden streets raise
+// rogues, a scholar's household raises the curious - but never all of them.
+void comeOfAge(Villager& c) {
+  if (c.pers[0] >= PT_COUNT) { rollTraits(c, nullptr, nullptr); return; }
+  int16_t s[PT_COUNT];
+  for (int p = 0; p < PT_COUNT; p++) s[p] = rndi(5);  // and a little that nobody can account for
+  auto add = [&](int p, int w) { s[p] += w; };
+  const int k = c.tribe;
+  const Tribe& T = W.t[k];
+  if (T.outlaw) {  // raised in an outlaw camp
+    add(PT_SLY, 8); add(PT_DEVIOUS, 7); add(PT_BRAVE, 5); add(PT_RECKLESS, 5); add(PT_HARDY, 5); add(PT_QUARREL, 4);
+    add(PT_GREEDY, 3); add(PT_SOCIOPATH, 3); add(PT_RESTLESS, 3);
+  } else {
+    // resources: lean years harden people; plenty softens them
+    int perHead = (imax(0, T.food) + imax(0, T.grain) + imax(0, T.veg) + imax(0, T.fruit)) / imax(1, T.pop);
+    if (T.famine || perHead < 4 || c.hunger >= 50) {
+      add(PT_HARDY, 7); add(PT_GREEDY, 5); add(PT_PESSIMIST, 5); add(PT_DILIGENT, 3); add(PT_SLY, 3); add(PT_PATIENT, 2);
+    } else if (perHead >= 25) {
+      add(PT_OPTIMIST, 5); add(PT_LAZY, 4); add(PT_CHARMING, 3); add(PT_NURTURING, 2);
+    }
+    if (T.variety >= 4) add(PT_STRONG, 3);
+    else if (T.variety <= 2) add(PT_SICKLY, 2);
+    if (c.health < 60) add(PT_SICKLY, 3);
+    if (c.flags & VF_IMMUNE) add(PT_HARDY, 3);  // came through a fever
+    if (c.cold) add(PT_HARDY, 3);
+    // the mood of the town
+    if (T.happiness >= 70) add(PT_OPTIMIST, (T.happiness - 60) / 8);
+    else if (T.happiness < 45) { add(PT_PESSIMIST, (50 - T.happiness) / 6); add(PT_RESTLESS, 2); }
+    // the streets: crime, corruption and squalor - or a safe, well-kept town
+    add(PT_SLY, T.crime / 14); add(PT_DEVIOUS, T.crime / 16 + T.infamy / 25); add(PT_QUARREL, T.crime / 18);
+    add(PT_RECKLESS, T.crime / 20); add(PT_SOCIOPATH, T.crime / 40); add(PT_GREEDY, T.corruption / 16);
+    add(PT_PESSIMIST, T.filth / 25); add(PT_SICKLY, T.filth / 30);
+    if (T.crime < 15 && (T.soldiers || jobCount(k, J_GUARD))) { add(PT_PRINCIPLED, 5); add(PT_CALCULATED, 2); add(PT_PATIENT, 2); }
+    else if (T.crime >= 40) add(PT_PRINCIPLED, 3);  // some grow up hating what they saw
+    if (T.threat < 24 || T.banditHits < 24) { add(PT_BRAVE, 4); add(PT_HARDY, 2); add(PT_PESSIMIST, 2); }
+    // faith, town and country
+    add(PT_PIOUS, T.devotion / 16);
+    if (tribeHas(k, B_TAVERN)) { add(PT_CHARMING, 2); add(PT_QUARREL, 2); }
+    if (T.pop >= 50) { add(PT_RESTLESS, 2); add(PT_IMPATIENT, 3); add(PT_SLY, 2); add(PT_GREEDY, 2); add(PT_CHARMING, 1); }  // city-bred
+    else if (T.pop < 25) { add(PT_GREEN, 4); add(PT_PATIENT, 2); add(PT_NURTURING, 1); }                    // country-bred
+    else add(PT_GREEN, 2);
+    // mentors
+    int edu = imin(c.edu, 60);  // schooling opens a mind, up to a point
+    add(PT_CURIOUS, edu / 10); add(PT_CLEVER, edu / 10); add(PT_CALCULATED, edu / 20);
+    if (jobCount(k, J_SCHOLAR)) add(PT_CURIOUS, 2);
+    if (jobCount(k, J_PRIEST)) { add(PT_PIOUS, 2); add(PT_EMPATHIC, 1); }
+    if (jobCount(k, J_DOCTOR)) add(PT_NURTURING, 2);
+  }
+  // role models: the grown-ups at home weigh most, then the ruler, then the friends they ran with
+  const Villager* ruler = T.leader ? &W.v[T.leader - 1] : nullptr;
+  int friends = 0, hhPurse = 0, hhN = 0, purse = 0, adults = 0;
+  bool royal = false;
+  for (int i = 0; i < MAX_VILLAGERS; i++) {
+    const Villager& o = W.v[i];
+    if (!o.alive || &o == &c || o.tribe != k) continue;
+    if (o.ageDays >= ADULT_DAYS) { purse += o.purse; adults++; }
+    int w = 0;
+    if (c.home && o.home == c.home && o.ageDays >= ADULT_DAYS + YEARS(4)) {  // parents and kin
+      w = 5; hhPurse += o.purse; hhN++;
+      if (&o == ruler) royal = true;
+    }
+    else if (&o == ruler) w = 3;
+    else if (friends < 4 && o.ageDays + YEARS(3) >= c.ageDays && o.ageDays <= c.ageDays + YEARS(6) && cheb(o.x, o.y, c.x, c.y) <= 6) {
+      w = 2; friends++;
+    }
+    for (int j = 0; j < 2 && w; j++) if (o.pers[j] < PT_COUNT) add(o.pers[j], w);
+  }
+  // standing: the ruler's children and the well-off grow up entitled; the poor in a rich town grow up hungry for more
+  if (!T.outlaw) {
+    int avg = adults ? purse / adults : 0, hh = hhN ? hhPurse / hhN : avg;
+    if (royal) { add(PT_GREEDY, 3); add(PT_CHARMING, 3); add(PT_PRINCIPLED, 2); add(PT_LAZY, 2); add(PT_BRAVE, 2); }
+    else if (hh >= 20 && hh >= avg * 2) { add(PT_GREEDY, 4); add(PT_LAZY, 3); add(PT_CHARMING, 2); add(PT_CALCULATED, 2); }
+    else if (hh * 3 < avg || (hh < 3 && avg >= 10)) {
+      add(PT_SLY, 3); add(PT_GREEDY, 2); add(PT_DILIGENT, 3); add(PT_RESTLESS, 2); add(PT_HARDY, 2);
+      if (T.pop >= 50) { add(PT_DEVIOUS, 2); add(PT_QUARREL, 2); }  // nothing in a crowded city is as bitter as being poor in it
+    }
+  }
+  // never the trait they have, nor its opposite; keep the three likeliest and let chance choose
+  s[c.pers[0]] = -1000;
+  if (persOpposite(c.pers[0]) >= 0) s[persOpposite(c.pers[0])] = -1000;
+  int top[3] = {-1, -1, -1};
+  for (int p = 0; p < PT_COUNT; p++) {
+    if (s[p] <= -1000) continue;
+    for (int r = 0; r < 3; r++)
+      if (top[r] < 0 || s[p] > s[top[r]]) {
+        for (int q = 2; q > r; q--) top[q] = top[q - 1];
+        top[r] = p;
+        break;
+      }
+  }
+  c.pers[1] = (uint8_t)top[rndi(3)];
+  if (royal) {  // the island takes note of what the ruler's child turns out to be
+    char nm[16];
+    villagerName(c, nm);
+    chronicle(k, c.x, c.y, "Heir %s grows up %s", nm, persName(c.pers[1]));
+  }
+}
+
 static void villagersDaily() {
   // feeding
   uint8_t wasFamine[MAX_TRIBES];
@@ -4665,6 +4769,7 @@ static void villagersDaily() {
     Tribe& T = W.t[v.tribe];
     v.ageDays += 2;  // people age two years per island year, so generations turn over in hours, not days
     if (v.job == J_CHILD && v.ageDays >= APPRENTICE_DAYS) v.job = J_GATHER;
+    if (v.pers[1] == PT_YOUNG && v.ageDays >= ADULT_DAYS) comeOfAge(v);
     if (v.ageDays >= ELDER_DAYS && v.job != J_TRADER && v.job != J_ELDER) v.job = J_ELDER;
     if (v.flags & VF_IMMUNE && chance(30)) v.flags &= ~VF_IMMUNE;
     if (v.flags & VF_SICK) {

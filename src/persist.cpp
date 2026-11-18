@@ -192,6 +192,16 @@ static void rescaleCalendar() {
   Serial.println("calendar stretched to 12-day seasons");
 }
 
+// ---- v10 -> v11: same layout, but children no longer get their second trait at birth. Today's children let go of
+// theirs and will grow into one.
+static void youngTraits() {
+  for (int i = 0; i < MAX_VILLAGERS; i++) {
+    Villager& v = W.v[i];
+    if (v.alive && v.ageDays < ADULT_DAYS && v.pers[0] < PT_COUNT) v.pers[1] = PT_YOUNG;
+  }
+  Serial.println("children's second traits left to their upbringing");
+}
+
 bool loadWorld() {
   if (!fsOk) return false;
   const char* path = LittleFS.exists("/world.bin") ? "/world.bin" : (LittleFS.exists("/world.tmp") ? "/world.tmp" : nullptr);
@@ -214,6 +224,16 @@ bool loadWorld() {
     }
     if (hdr[1] <= 8) rescaleCalendar();
     initFields();
+    youngTraits();
+    W.version = WORLD_VERSION;
+    return true;
+  }
+  if (hdr[0] == WORLD_MAGIC && hdr[1] == 10 && f.size() == sizeof(W)) {
+    f.seek(0);
+    size_t n = f.read((uint8_t*)&W, sizeof(W));
+    f.close();
+    if (n != sizeof(W)) return false;
+    youngTraits();
     W.version = WORLD_VERSION;
     return true;
   }

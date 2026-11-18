@@ -44,7 +44,8 @@ works, when you want to know.
   storehouses, wells, workshops, markets, temples, towers, barracks, libraries, bathhouses, jails, dungeons and
   guardhouses, and advance through the eras **Camp → Hamlet → Village → Town → City**. A tribe holds at most 80
   people. Up to 6 settlements and 2 outlaw bands share the island.
-- **Personalities**: every villager has two of 26 traits (never both halves of an opposing pair). Each tribe gives jobs to whoever is most *talented* for them. Talent also sets work speed, and the
+- **Personalities**: every adult has two of 26 traits (never both halves of an opposing pair). Children are born
+  with one and grow into the second when they come of age at 12 (see *Upbringing* below). Each tribe gives jobs to whoever is most *talented* for them. Talent also sets work speed, and the
   follow panel says when someone is "a born Priest".
 
   | Trait | Talent for | Behaviour |
@@ -84,11 +85,30 @@ works, when you want to know.
   not, and the Principled can't stand cheats. It drives:
   - **Marriage**: singles pair up with the most compatible partner in their tribe. Couples have the children, and
     happier couples have more. The follow panel shows a heart and the partner's name.
-  - **Inheritance**: a trait both parents share passes on 75% of the time; otherwise children often take one
-    trait from either parent.
+  - **Inheritance**: a newborn's one trait comes from the parents: a trait both share passes on 75% of the time,
+    otherwise it is often one parent's, sometimes neither.
   - **Fights**: the quarrelsome pick fights with almost anyone; others only with people they can't stand.
   - **Trade**: a caravan goes better when the trader gets along with the other tribe's chief.
   - **Morale**: a tribe is happier when its people get along with their chief.
+
+  **Upbringing**: the second trait is settled once, the day a child turns 12, by the world they grew up in. Every
+  trait is scored, the three likeliest are kept (never the child's own trait or its opposite), and chance picks
+  one of those. What counts:
+  - **Hard or easy times**: famine, hunger and cold breed the Hardy, Greedy and Pessimist; plenty breeds Optimists,
+    the Lazy and the Charming. A varied diet makes the Strong, and a sickly childhood the Sickly.
+  - **Standing**: the ruler's children and the well-off grow up Greedy, Charming or Lazy; poor children in a rich
+    town turn Sly, Diligent or Restless, and in a crowded city sometimes Devious or Quarrelsome.
+  - **The streets**: crime, corruption and infamy raise the Sly, Devious, Quarrelsome and Reckless (a few grow up
+    Principled out of spite). A safe, well-guarded town raises the Principled. Danger makes the Brave.
+  - **Town and country**: city children grow Impatient, Restless and Sly; village children Green-thumbed and
+    Patient. Devotion makes the Pious, a tavern the Charming and the Quarrelsome.
+  - **Mentors**: schooling makes the Curious, Clever and Calculated; scholars, priests and doctors leave their mark.
+  - **Role models**: the grown-ups at home count most, then the ruler, then the friends they ran with.
+
+  So towns take on a character over the generations. A city that lets crime run raises more rogues, and
+  very occasionally one slides into ruin, though the law, the guards and the few who grow up hating it push back.
+  The chronicle notes what each ruler's heir grows up to be. In the member list a child shows as `Curious/..`
+  until their second trait forms.
 
   The leader's style (Trader, Builder, Hothead, Healer, Scholar or Pious) comes from their own traits.
 - **Castaways**: tribeless strangers in plain clothes wash up on lonely beaches and make the long trek inland to a
