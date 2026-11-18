@@ -21,6 +21,8 @@ static int chooseBand(const Villager& v, bool mayFound);
 static const Villager* ruler(int k);
 int foundTribe(int x, int y, int parent, int settlers, bool withCamp);
 int spawnAnimal(int type, int x, int y);
+static int animalCount(int type);
+#define SHEEP_CAP 40  // the island's flocks, all told: wild game and wolves need room in the animal table too
 
 static const int8_t DX[8] = {1, 0, -1, 0, 1, -1, -1, 1};
 static const int8_t DY[8] = {0, 1, 0, -1, 1, 1, -1, -1};
@@ -1317,7 +1319,7 @@ static void finishWork(Villager& v, int idx) {
           chronicle(v.tribe, b.x, b.y, strchr("AEIOU", buildingName(b.type)[0]) ? "%s built an %s" : "%s built a %s", T.name,
                     buildingName(b.type));
         if (b.type == B_PASTURE)
-          for (int s = 0; s < 3; s++) {
+          for (int s = 0; s < 3 && animalCount(A_SHEEP) < SHEEP_CAP; s++) {
             int ai = spawnAnimal(A_SHEEP, b.x, b.y);
             if (ai >= 0) W.a[ai].home = (uint8_t)(&b - W.b) + 1;
           }
@@ -1688,6 +1690,12 @@ static void updateVillager(int i) {
 }
 
 // =====================================================================================  animals
+static int animalCount(int type) {
+  int n = 0;
+  for (int i = 0; i < MAX_ANIMALS; i++) n += W.a[i].alive && W.a[i].type == type;
+  return n;
+}
+
 int spawnAnimal(int type, int x, int y) {
   if (!passable(x, y)) return -1;
   for (int i = 0; i < MAX_ANIMALS; i++)
@@ -1722,13 +1730,22 @@ static void wolfAttack(Animal& a, int vi) {
   bool tough = v.job == J_SOLDIER || v.job == J_HUNTER || hasPers(v, PT_BRAVE) || hasPers(v, PT_STRONG);
   T.threat = 0;
   if (tileOnScreen(v.x, v.y)) fxTile(FX_DUST, v.x, v.y);
-  if (tough && !child && chance(450)) {
-    a.alive = 0;
-    T.pelts++;
-    chronicle(v.tribe, v.x, v.y, "%s of %s fought off a wolf", nm, T.name);
+  // grown folk fight back with axe, hoe or stick; the tough and the well-armed often win outright
+  int fight = child ? 0 : (tough ? 550 : 250) + (hasTech(T, TC_WEAPONRY) ? 100 : 0) + (v.health >= 80 ? 50 : -100);
+  if (chance(fight)) {
+    if (tough && chance(500)) {
+      a.alive = 0;
+      T.pelts++;
+      chronicle(v.tribe, v.x, v.y, "%s of %s slew a wolf", nm, T.name);
+    } else {  // driven off with a bloody nose: it backs away and goes back to hunting game for a while
+      if (tileOnScreen(v.x, v.y)) chronicle(v.tribe, v.x, v.y, "%s of %s fought off a wolf", nm, T.name);
+      animalStep(a, a.x - v.x, a.y - v.y);
+      a.timer = 255;
+      a.home = imin(a.home, 1);
+    }
     return;
   }
-  int dmg = (child ? 45 : 25) + rndi(35);
+  int dmg = (child ? 45 : 20) + rndi(child ? 35 : 30);
   if (v.health <= dmg) {
     chronicle(v.tribe, v.x, v.y, "Wolves killed %s of %s", nm, T.name);
     killVillager(vi, "wolves");
@@ -1741,7 +1758,10 @@ static void wolfAttack(Animal& a, int vi) {
   releaseTarget(v);
   v.state = S_WANDER; v.task = 95; v.timer = 80; v.pathLen = v.pathPos = 0; v.tx = v.x; v.ty = v.y;
   v.carryAmt = 0;
-  a.timer = 255;  // it slinks off
+  // it slinks off and won't come back for the wounded straight away
+  animalStep(a, a.x - v.x, a.y - v.y);
+  a.timer = 255;
+  a.home = imin(a.home, 1);
 }
 
 static void updateWolf(Animal& a, int ai) {
@@ -1822,9 +1842,11 @@ static void updateWolf(Animal& a, int ai) {
     }
   }
   if (tx < 0 && prey >= 0 && hunger >= (isNight() ? 2 : 3)) {
-    // a lone traveller, away from the village
+    // a lone traveller out in the wilds; only a starving wolf dares the tilled land around a settlement
     const Villager& v = W.v[prey];
-    bool alone = cheb(v.x, v.y, W.t[v.tribe].cx, W.t[v.tribe].cy) > 5 && v.state != S_SLEEP;
+    bool settled = owner(v.x, v.y) == v.tribe + 1;
+    bool alone = cheb(v.x, v.y, W.t[v.tribe].cx, W.t[v.tribe].cy) > 5 && v.state != S_SLEEP &&
+                 (!settled || hunger >= (isNight() ? 5 : 7));
     for (int i = 0; alone && i < MAX_VILLAGERS; i++) {
       const Villager& o = W.v[i];
       if (i != prey && o.alive && !(o.flags & VF_HIDDEN) && cheb(o.x, o.y, v.x, v.y) <= 3) alone = false;
@@ -5012,9 +5034,9 @@ static void wolvesDaily() {
     bool far = true;
     for (int k = 0; k < MAX_TRIBES; k++) if (W.t[k].alive && cheb(x, y, W.t[k].cx, W.t[k].cy) < 12) far = false;
     if (!far) continue;
-    int n = 1 + (wolves + 1 < target ? 1 + rndi(2) : 0);  // a pack
-    for (int j = 0; j < n; j++) spawnAnimal(A_WOLF, x, y);
-    if (!wolves) chronicle(-1, x, y, "Wolves howl in the deep forest");
+    int n = 1 + (wolves + 1 < target ? 1 + rndi(2) : 0), made = 0;  // a pack
+    for (int j = 0; j < n; j++) made += spawnAnimal(A_WOLF, x, y) >= 0;
+    if (!wolves && made) chronicle(-1, x, y, "Wolves howl in the deep forest");
     return;
   }
 }
@@ -5083,14 +5105,14 @@ static void dailyUpdate() {
   // ruins decay
   for (int i = 0; i < MAX_BUILDINGS; i++)
     if (W.b[i].type == B_RUIN && ++W.b[i].age > 60) removeBuilding(i);
-  // flocks: each pasture keeps three sheep (a few slots stay free for the wolves)
-  int animals = 0;
+  // flocks: each pasture keeps three sheep, but the island's flocks are capped so wild game and wolves keep room
+  int animals = 0, flock = animalCount(A_SHEEP);
   for (int i = 0; i < MAX_ANIMALS; i++) animals += W.a[i].alive;
-  for (int b = 0; b < MAX_BUILDINGS && animals < MAX_ANIMALS - 8; b++) {
+  for (int b = 0; b < MAX_BUILDINGS && animals < MAX_ANIMALS - 8 && flock < SHEEP_CAP; b++) {
     if (W.b[b].type != B_PASTURE || W.b[b].progress < 100) continue;
     int n = 0;
     for (int i = 0; i < MAX_ANIMALS; i++) n += W.a[i].alive && W.a[i].type == A_SHEEP && W.a[i].home == b + 1;
-    if (n < 3) { int ai = spawnAnimal(A_SHEEP, W.b[b].x, W.b[b].y); if (ai >= 0) { W.a[ai].home = b + 1; animals++; } }
+    if (n < 3) { int ai = spawnAnimal(A_SHEEP, W.b[b].x, W.b[b].y); if (ai >= 0) { W.a[ai].home = b + 1; animals++; flock++; } }
   }
   // wildlife (leave room in the herd tables for sheep and wolves)
   int na = 0, others = 0;

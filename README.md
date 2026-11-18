@@ -267,10 +267,13 @@ filling up.
   (Mysticism) and rites (Occultism) reduce the harm. Ordinary years have the odd storm too.
 - **Wolves** live in the deep forest. Their numbers follow the sheep (and wild game): more pastures, more wolves.
   They prefer sheep (a herder close by may drive them off), then deer and boar. A wolf that has gone hungry for
-  a few days stalks lone travellers away from the village (more boldly at night). It mauls them, and sometimes
-  kills, especially children. Groups of people or anyone armed scare wolves off. Hunters go after wolves that come
-  near (and hunt more when wolves are about); a wolf fights back. Wolves that find nothing to eat for over a week
-  die off.
+  a few days stalks lone travellers out in the wilds (more boldly at night); only a starving wolf ventures onto a
+  tribe's own land. Grown-ups fight back: many drive the wolf off, and the tough ones (soldiers, hunters, the brave
+  and strong) often kill it, more so with Weaponry. Otherwise it mauls them, and sometimes kills, especially
+  children. A wolf that's been driven off, or has mauled someone, backs away and goes back to hunting game for a
+  day. Groups of people or anyone armed scare wolves off. Hunters go after wolves that come near (and hunt more
+  when wolves are about); a wolf fights back. Wolves that find nothing to eat for over a week die off. The
+  island's flocks are capped at 40 sheep so the wild game and wolves keep their place.
 - **City life**: crowding breeds **filth**: more people, livestock and homelessness add to it, and wells, a
   bathhouse and Sanitation clean it up. Filth means more and longer outbreaks, harsher fevers, overwhelmed doctors
   and hospitals, and infant deaths. Big towns also breed **crime**: thieves raid the stores (and furs) more often,
