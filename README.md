@@ -37,7 +37,7 @@ works, when you want to know.
   work and haul goods, walk home at dusk and sleep. At night the windows glow.
 - **Villagers** have names, ages, jobs and needs: farmer, woodcutter, miner, fisher, hunter, gatherer, builder
   and trader, plus the specialists that discoveries and buildings unlock (doctor, surgeon, teacher, priest, herder,
-  smith, soldier, scholar, guard, jailor). Children play and help pick berries, and elders tell stories, which adds
+  smith, soldier, scholar, guard, jailor, miller, baker, brewer, innkeeper, forester). Children play and help pick berries, and elders tell stories, which adds
   knowledge. Paths wear into the grass where people walk, so roads form on their own. Each villager has a purse
   of personal wealth and, for some, a criminal record. Up to 300 people and 72 animals.
 - **Tribes** manage food, wood, stone, pelts and gold. They assign jobs, place and build tents, huts, stone houses,
@@ -239,6 +239,18 @@ works, when you want to know.
 - **Harvest festival**: every autumn, once the fields are in, each farming town celebrates the harvest (with ale,
   if it has any).
 
+## Woods
+
+- **Felling**: a woodcutter fells a young or ordinary tree, leaving a stump. Only old growth can spare a load and
+  keep standing. Trees take a couple of seasons to grow back, and none grow in winter.
+- **Clearing**: in the wilds stumps sprout again, but on a tribe's own land nobody tends them: they are grubbed out
+  and the ground opens up. Settlements slowly push the woods back, and their woodcutters walk further for timber.
+- **Foresters** (from Town on): plant saplings in a woodlot on the town's own land when its woods run thin (out past
+  the houses, beside the woods, clear of the fields and buildings). While a town keeps foresters its stumps grow
+  back, twice as fast as in the wilds. When the stores need wood, foresters thin the old growth without felling it.
+- **The wilds come back**: old woods seed the open land beside them, and burnt wild land reseeds as saplings.
+  A woodlot is still kindling: a town fire can become a wildfire.
+
 ## Hard times
 
 Life is deliberately harder for big, rich towns, so that the island's population rises and falls instead of just
@@ -274,6 +286,9 @@ filling up.
   day. Groups of people or anyone armed scare wolves off. Hunters go after wolves that come near (and hunt more
   when wolves are about); a wolf fights back. Wolves that find nothing to eat for over a week die off. The
   island's flocks are capped at 40 sheep so the wild game and wolves keep their place.
+  Wolves keep to the woods and their edges (within two tiles of standing trees) and only cross open, cleared land
+  once they are starving. A town that clears its woods is safer from wolves, and pays for it in timber; a pasture
+  beside the forest loses sheep.
 - **City life**: crowding breeds **filth**: more people, livestock and homelessness add to it, and wells, a
   bathhouse and Sanitation clean it up. Filth means more and longer outbreaks, harsher fevers, overwhelmed doctors
   and hospitals, and infant deaths. Big towns also breed **crime**: thieves raid the stores (and furs) more often,

@@ -452,6 +452,7 @@ static const int8_t TALENT[J_COUNT][PT_COUNT] = {
     /*BAKER  */ {1, 0, 0, 0, 0, 0, -1, 2, 0, -1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, -1, 0, 0},
     /*BREWER */ {0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0, 1, -1, 1, 0, 0, 0, 0, 2, -2, 0, 0},
     /*INNKEEP*/ {0, 1, 0, 0, 0, 0, 0, 0, 1, -2, 2, 0, 0, 0, 0, 0, 0, 0, 1, -1, 1, -1, 1, -1, 0, 0},
+    /*FOREST */ {1, 0, 1, 1, 0, 0, -1, 1, 0, 0, 0, 0, 1, 0, -1, 2, -1, 1, 0, 0, 0, 0, 2, -2, 0, 0},
 };
 
 int talent(const Villager& v, int job) {
@@ -668,6 +669,37 @@ static bool ownerOk(int x, int y) { uint8_t o = owner(x, y); return o == 0 || o 
 static bool pWood(int x, int y, void*) {
   const Tile& t = tileAt(x, y);
   return (t.t & TF_MASK) == T_FOREST && !(t.t & TF_RESERVED) && t.res >= 120 && !t.bld;
+}
+// ---- forestry. Woods on a town's own land only grow back if someone tends them (recounted daily; not saved)
+static uint8_t foresters[MAX_TRIBES];
+static uint16_t woodlot[MAX_TRIBES];  // forest tiles on the tribe's own land
+int woodlotOf(int k) { return k >= 0 && k < MAX_TRIBES ? woodlot[k] : 0; }
+// old growth that can be thinned without felling the tree
+static bool pOldWood(int x, int y, void*) {
+  const Tile& t = tileAt(x, y);
+  return (t.t & TF_MASK) == T_FOREST && !(t.t & TF_RESERVED) && t.res >= 230 && !t.bld && ownerOk(x, y);
+}
+// open ground on our own land, out past the houses, to plant: next to the woods, or well out of town
+static bool pPlant(int x, int y, void*) {
+  const Tile& t = tileAt(x, y);
+  uint8_t tt = t.t & TF_MASK;
+  if (t.bld || (t.t & (TF_RESERVED | TF_ROAD | TF_BUSH)) || !(tt == T_GRASS || tt == T_ASH)) return false;
+  if ((t.meta & 7) != g_predTribe + 1 || (t.meta >> 3) >= 2) return false;  // ours, and not a footpath
+  const Tribe& T = W.t[g_predTribe];
+  int d = cheb(x, y, T.cx, T.cy);
+  if (d < 6) return false;
+  int trees = 0, fields = 0;
+  for (int k = 0; k < 8; k++) {
+    int nx = x + DX[k], ny = y + DY[k];
+    if (!inMap(nx, ny)) continue;
+    const Tile& n = tileAt(nx, ny);
+    if (n.bld) return false;  // not against a building
+    uint8_t nt = n.t & TF_MASK;
+    trees += nt == T_FOREST;
+    fields += nt == T_FARM;
+  }
+  if (fields && trees < 3) return false;  // leave the farmers room
+  return trees >= 2 || d >= 9;
 }
 static bool pStone(int x, int y, void*) {
   const Tile& t = tileAt(x, y);
@@ -890,7 +922,7 @@ static bool goRepair(Villager& v, int bi) {
 
 static inline bool outdoorJob(int j) {
   return j == J_FARMER || j == J_WOOD || j == J_MINER || j == J_FISHER || j == J_GATHER || j == J_HUNTER || j == J_HERDER ||
-         j == J_BUILDER || j == J_CHILD;
+         j == J_BUILDER || j == J_CHILD || j == J_FORESTER;
 }
 
 static void decide(Villager& v) {
@@ -991,6 +1023,14 @@ static void decide(Villager& v) {
       if (!ok && T.fruit >= 4) ok = goStation(v, B_WINERY, 120, 1);
       break;
     case J_INNKEEPER: ok = goStation(v, B_TAVERN, 150); break;
+    case J_FORESTER:
+      // plant out the town's woodlot while it is thin; otherwise thin the old growth for timber, leaving the trees
+      if (curSeason() != WINTER && woodlot[v.tribe] < 30 + T.pop / 2 && goFind(v, pPlant, nullptr, 1500)) {
+        startWork(v, 0, 40); ok = true;
+      } else if (T.wood < 100 + T.era * 50 + T.pop * 6 && goFind(v, pOldWood, nullptr, 2000)) {  // only when wood is wanted
+        startWork(v, 1, 50); ok = true;
+      }
+      break;
     case J_GUARD:
       if (T.outlaw) {  // minding the stash
         wander(v, T.cx, T.cy, 1, S_WANDER);
@@ -1204,6 +1244,20 @@ static void finishWork(Villager& v, int idx) {
     case J_INNKEEPER:
       if (seen && rndi(3) == 0) fxTile(FX_HEART, v.x, v.y);
       break;
+    case J_FORESTER:
+      if (v.task == 0 && (tt == T_GRASS || tt == T_ASH) && !t.bld && !(t.t & TF_ROAD)) {  // a sapling goes in
+        setTerr(v.tx, v.ty, T_FOREST | (rndi(3) == 0 ? TF_PINE : 0));
+        t.res = 40;
+        t.t &= ~TF_BUSH;
+        if (woodlot[v.tribe] < 65535) woodlot[v.tribe]++;
+        if (seen) fxTile(FX_LEAF, v.tx, v.ty);
+      } else if (v.task == 1 && tt == T_FOREST && t.res >= 230) {  // thinning: timber without felling the tree
+        t.res -= 100;
+        v.carry = R_WOOD; v.carryAmt = 3 + (hasPers(v, PT_STRONG) ? 1 : 0);
+        if (seen) fxTile(FX_LEAF, v.tx, v.ty);
+        if (followed) sfx(SFX_CHOP);
+      }
+      break;
     case J_SCHOLAR: {
       // scholars push the current research; much better at what they love, slower at the rest
       int pts = 2 + (educated(v) ? 1 : 0) + (T.trait == TR_SCHOLAR && rndi(2) ? 1 : 0);
@@ -1263,7 +1317,8 @@ static void finishWork(Villager& v, int idx) {
       break;
     case J_WOOD:
       if (tt == T_FOREST && t.res >= 80) {
-        t.res = t.res > 110 ? t.res - 110 : 5;
+        // old growth can spare a load and stand; anything younger is felled, leaving a stump
+        t.res = t.res >= 230 ? t.res - 110 : 5;
         v.carry = R_WOOD; v.carryAmt = 3 + (ws ? 1 : 0) + (hasPers(v, PT_STRONG) ? 1 : 0);
         if (seen) fxTile(FX_LEAF, v.tx, v.ty);
         if (followed) sfx(SFX_CHOP);
@@ -1764,6 +1819,14 @@ static void wolfAttack(Animal& a, int vi) {
   a.home = imin(a.home, 1);
 }
 
+// trees (not stumps) within two tiles: cover a wolf will hunt from
+static bool woodsNear(int x, int y) {
+  for (int yy = y - 2; yy <= y + 2; yy++)
+    for (int xx = x - 2; xx <= x + 2; xx++)
+      if (inMap(xx, yy) && terr(xx, yy) == T_FOREST && tileAt(xx, yy).res >= 40) return true;
+  return false;
+}
+
 static void updateWolf(Animal& a, int ai) {
   // people in numbers, or anyone armed, frighten it off
   int fx = 0, fy = 0, near = 0, prey = -1, pd = 99;
@@ -1856,13 +1919,26 @@ static void updateWolf(Animal& a, int ai) {
       tx = v.x; ty = v.y;
     }
   }
+  // wolves keep to the woods and their edges; only a starving one hunts out across open, cleared land
+  bool bold = hunger >= 4;
+  if (tx >= 0 && !bold && !woodsNear(tx, ty)) tx = -1;
   if (tx >= 0) {
     if (animalStep(a, tx - a.x, ty - a.y)) { a.timer = 254; return; }
+  }
+  if (!bold && !woodsNear(a.x, a.y)) {  // caught in the open: head for the nearest cover
+    int bx = -1, by = -1, bd = 99;
+    for (int y = a.y - 6; y <= a.y + 6; y++)
+      for (int x = a.x - 6; x <= a.x + 6; x++)
+        if (inMap(x, y) && terr(x, y) == T_FOREST && tileAt(x, y).res >= 40 && cheb(x, y, a.x, a.y) < bd) {
+          bd = cheb(x, y, a.x, a.y); bx = x; by = y;
+        }
+    if (bx >= 0 && animalStep(a, bx - a.x, by - a.y)) { a.timer = 20 + rndi(20); return; }
   }
   // roam the wilds; a sated wolf keeps away from settled land
   for (int tries = 0; tries < 4; tries++) {
     int dx = rndi(3) - 1, dy = rndi(3) - 1, nx = a.x + dx, ny = a.y + dy;
     if (!inMap(nx, ny) || (hunger < 2 && owner(nx, ny))) continue;
+    if (!bold && woodsNear(a.x, a.y) && !woodsNear(nx, ny)) continue;
     if (animalStep(a, dx, dy)) break;
   }
   a.timer = 15 + rndi(40);
@@ -2141,11 +2217,13 @@ static void assignJobs(int k) {
     if (tribeHas(k, B_BAKERY)) spec[J_BAKER] = 1 + T.pop / 40;
     spec[J_BREWER] = countB(k, B_BREWERY) + countB(k, B_WINERY);
     if (tribeHas(k, B_TAVERN)) spec[J_INNKEEPER] = 1;
+    // from Town on, foresters keep a woodlot on the town's land (more when its woods are thin)
+    if (T.era >= 3 && !T.outlaw) spec[J_FORESTER] = 1 + T.pop / 40 + (woodlot[k] < 15 + T.pop / 4 ? 1 : 0);
     int budget = R * 3 / 5;  // a big town runs on its trades: up to three fifths of the workforce
     // posts filled in order of need: prisoners minded, the sick tended, the temple and the flocks kept,
     // bread baked, then the swords, then the rest
-    static const uint8_t prio[] = {J_JAILOR, J_DOCTOR, J_PRIEST, J_HERDER, J_MILLER, J_BAKER, J_GUARD, J_BREWER, J_INNKEEPER,
-                                   J_SOLDIER, J_TEACHER, J_SMITH, J_SURGEON, J_SCHOLAR};
+    static const uint8_t prio[] = {J_JAILOR, J_DOCTOR, J_PRIEST, J_HERDER, J_MILLER, J_BAKER, J_GUARD, J_FORESTER, J_BREWER,
+                                   J_INNKEEPER, J_SOLDIER, J_TEACHER, J_SMITH, J_SURGEON, J_SCHOLAR};
     for (uint8_t j : prio) {
       if (budget <= 0) break;
       int n = imin(spec[j], budget);
@@ -2210,7 +2288,7 @@ static void assignJobs(int k) {
       isFree[worst] = 1; have[j]--;
     }
   static const uint8_t order[] = {J_PRIEST, J_DOCTOR, J_SURGEON, J_TEACHER, J_SMITH, J_SOLDIER, J_SCHOLAR, J_GUARD,
-                                  J_JAILOR, J_MILLER, J_BAKER, J_BREWER, J_INNKEEPER, J_HERDER,
+                                  J_JAILOR, J_MILLER, J_BAKER, J_BREWER, J_INNKEEPER, J_HERDER, J_FORESTER,
                                   J_BUILDER, J_HUNTER, J_FARMER, J_FISHER, J_WOOD, J_MINER, J_GATHER};
   for (uint8_t j : order)
     while (have[j] < want[j]) {
@@ -2229,7 +2307,7 @@ static void assignJobs(int k) {
       v.job = J_GATHER;
     }
   // a natural talent may take over a specialist post from someone poorly suited (one swap a day)
-  for (int i = 0; i < 14; i++) {
+  for (int i = 0; i < 15; i++) {  // the specialist posts (everything before the builders in order[])
     uint8_t j = order[i];
     int inc = -1, it = 99, cand = -1, ct = -99;
     for (int n = 0; n < A; n++) {
@@ -4862,10 +4940,15 @@ static void villagersDaily() {
 static void countFarms() {
   for (int k = 0; k < MAX_TRIBES; k++) { W.t[k].farms = 0; W.t[k].roads = 0; }
   memset(cropCount, 0, sizeof(cropCount));
+  memset(woodlot, 0, sizeof(woodlot));
+  memset(foresters, 0, sizeof(foresters));
+  for (int i = 0; i < MAX_VILLAGERS; i++)
+    if (W.v[i].alive && W.v[i].job == J_FORESTER && W.v[i].tribe < MAX_TRIBES && foresters[W.v[i].tribe] < 255) foresters[W.v[i].tribe]++;
   for (int i = 0; i < MAP_N; i++) {
     Tile& t = W.tiles[i];
     uint8_t o = t.meta & 7;
     t.t &= ~TF_RESERVED;
+    if (o && (t.t & TF_MASK) == T_FOREST && woodlot[o - 1] < 65535) woodlot[o - 1]++;
     if ((t.t & TF_MASK) == T_FARM) {  // (a field keeps its crop and soil where grass keeps path wear)
       if (o && W.t[o - 1].farms < 255) W.t[o - 1].farms++;
       if (o && t.res && cropCount[o - 1][cropOf(t)] < 255) cropCount[o - 1][cropOf(t)]++;
@@ -5153,15 +5236,24 @@ static void scanTiles() {
     uint8_t tt = t.t & TF_MASK;
     int x = i % MAP_W, y = i / MAP_W;
     switch (tt) {
-      case T_FOREST:
-        if (t.res < 255 && season != WINTER) t.res++;
-        if (t.res == 255 && rndi(4000) == 0) {
+      case T_FOREST: {
+        // trees take a couple of seasons to grow back (twice as fast in a tended woodlot). On a tribe's own land a
+        // stump nobody tends is grubbed out for open ground: settlements push the woods back unless they keep foresters
+        uint8_t o = t.meta & 7;
+        bool tended = o && foresters[o - 1];
+        if (o && !tended && t.res < 40) {
+          if (rndi(400) == 0) { setTerr(x, y, T_GRASS); t.res = 0; t.meta &= 7; }
+          break;
+        }
+        if (t.res < 255 && season != WINTER && rndi(tended ? 2 : 4) == 0) t.res++;
+        if (t.res >= 200 && rndi(1200) == 0) {  // old woods seed the open ground beside them (wild land only)
           int d = rndi(4), nx = x + DX[d], ny = y + DY[d];
           if (inMap(nx, ny) && terr(nx, ny) == T_GRASS && !tileAt(nx, ny).bld && !owner(nx, ny) && wear(nx, ny) < 3) {
             setTerr(nx, ny, T_FOREST | (t.t & TF_PINE)); tileAt(nx, ny).res = 10;
           }
         }
         break;
+      }
       case T_GRASS:
       case T_SAND:
         if (t.t & TF_ROAD) {  // cobbles work loose: weather, frost and feet; storms tear them up
@@ -5213,6 +5305,7 @@ static void scanTiles() {
         break;
       case T_ASH:
         if (t.res < 250) t.res += 2;
+        else if (!(t.meta & 7) && rndi(2)) { setTerr(x, y, T_FOREST | (rndi(3) == 0 ? TF_PINE : 0)); t.res = 10; t.meta &= 7; }  // the wilds reseed
         else { setTerr(x, y, T_GRASS); t.res = rndi(256); t.meta &= 7; }
         break;
       case T_WATER:

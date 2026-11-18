@@ -226,6 +226,16 @@ static void printStats() {
   int wolves = 0, sheep = 0; for (int i = 0; i < MAX_ANIMALS; i++) if (W.a[i].alive) { wolves += W.a[i].type == A_WOLF; sheep += W.a[i].type == A_SHEEP; }
   Serial.printf("%d (wolves %d sheep %d)  faith %d  rain %u storm %u drought %u  crown %d  hunted %d  heap %u\n", na, wolves,
                 sheep, W.faith, W.rainTicks, W.stormTicks, W.droughtDays, W.crown - 1, W.hunted - 1, (unsigned)ESP.getFreeHeap());
+  {
+    int forest = 0, mature = 0, stumps = 0;
+    for (int i = 0; i < MAP_N; i++)
+      if ((W.tiles[i].t & TF_MASK) == T_FOREST) {
+        forest++;
+        mature += W.tiles[i].res >= 120;
+        stumps += W.tiles[i].res < 40;
+      }
+    Serial.printf("  forest %d tiles: %d mature, %d stumps\n", forest, mature, stumps);
+  }
   for (int k = 0; k < MAX_TRIBES; k++) {
     const Tribe& T = W.t[k];
     if (!T.alive) continue;
@@ -256,7 +266,8 @@ static void printStats() {
       if (hasPers(v, PT_PRINCIPLED)) upright++;
       else if (hasPers(v, PT_GREEDY) || hasPers(v, PT_DEVIOUS) || hasPers(v, PT_SOCIOPATH)) rogues++;
     }
-    Serial.printf("    traits rogues %d principled %d forming %d\n", rogues, upright, young);
+    Serial.printf("    traits rogues %d principled %d forming %d   forest: foresters %d woodlot %d\n", rogues, upright, young,
+                  jobs[J_FORESTER], woodlotOf(k));
     Serial.printf("    larder grain %d veg %d fruit %d barley %d hops %d flour %d ale %d wine %d  diet %d/5 [%u %u %u %u %u]  "
                   "Mi%d Ba%d Br%d In%d\n",
                   T.grain, T.veg, T.fruit, T.barley, T.hops, T.flour, T.ale, T.wine, T.variety, T.eaten[0], T.eaten[1],

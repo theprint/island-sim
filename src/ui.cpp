@@ -929,7 +929,8 @@ static void drawFollowPanel(Canvas& c) {
     cvText(c, x, y + 38, b, RGB565(140, 210, 255));
   } else if (v.alive) {
     static const uint8_t jobs[] = {J_FARMER, J_WOOD, J_MINER, J_BUILDER, J_FISHER, J_HUNTER, J_TRADER,
-                                   J_DOCTOR, J_SURGEON, J_TEACHER, J_PRIEST, J_HERDER, J_SMITH, J_SOLDIER, J_SCHOLAR};
+                                   J_DOCTOR, J_SURGEON, J_TEACHER, J_PRIEST, J_HERDER, J_SMITH, J_SOLDIER, J_SCHOLAR,
+                                   J_FORESTER};
     int bj = -1, bt = 1;
     for (uint8_t j : jobs) { int t = talent(v, j); if (t > bt) { bt = t; bj = j; } }
     if (bj >= 0) {

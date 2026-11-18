@@ -799,6 +799,10 @@ static void drawVillagerAt(Canvas& c, const Villager& v, int wx, int wy, const u
       bool up = (g_frame / 5 + idx) & 1;
       switch (v.job) {
         case J_WOOD: wpix(c, tx, y0 + (up ? 1 : 3), p[P_GREY]); wpix(c, tx, y0 + 2, p[P_BROWN]); break;
+        case J_FORESTER:  // a spade, or a hatchet when thinning
+          if (v.task == 1) { wpix(c, tx, y0 + (up ? 1 : 3), p[P_GREY]); wpix(c, tx, y0 + 2, p[P_BROWN]); }
+          else { wpix(c, tx, y0 + 2, p[P_BROWN]); wpix(c, tx, y0 + (up ? 3 : 4), p[P_LGREY]); }
+          break;
         case J_MINER: wpix(c, tx, y0 + (up ? 1 : 3), p[P_LGREY]); wpix(c, tx, y0 + 2, p[P_BROWN]); break;
         case J_BUILDER: wpix(c, tx, y0 + (up ? 2 : 3), p[P_DGREY]); break;
         case J_FARMER: wpix(c, tx, y0 + 2, p[P_BROWN]); wpix(c, tx, y0 + (up ? 3 : 4), p[P_BROWN]); break;

@@ -49,7 +49,7 @@ const char* jobName(uint8_t job) {
                                          "Hunter", "Gatherer", "Trader", "Elder", "Child",
                                          "Doctor", "Surgeon", "Teacher", "Priest", "Herder", "Smith",
                                          "Soldier", "Scholar", "Guard", "Jailor", "Bandit", "Miller", "Baker", "Brewer",
-                                         "Innkeeper"};
+                                         "Innkeeper", "Forester"};
   return job < J_COUNT ? n[job] : "?";
 }
 const char* eraName(uint8_t era) {
@@ -224,6 +224,10 @@ void villagerActivity(const Villager& v, char* out, int n) {
     case J_BAKER: snprintf(out, n, going ? "Off to the bakery" : "Baking bread"); return;
     case J_BREWER: snprintf(out, n, going ? "Off to the brewhouse" : (v.task == 1 ? "Pressing apples" : "Brewing ale")); return;
     case J_INNKEEPER: snprintf(out, n, going ? "Off to the tavern" : "Pouring ale"); return;
+    case J_FORESTER:
+      if (v.task == 1) snprintf(out, n, going ? "Marking old trees" : "Thinning the woods");
+      else snprintf(out, n, going ? "Off to the woodlot" : "Planting saplings");
+      return;
     case J_GATHER:
       if (v.task == 7) snprintf(out, n, going ? "Walking to the shore" : "Fishing");
       else snprintf(out, n, going ? "Looking for berries" : "Picking berries");

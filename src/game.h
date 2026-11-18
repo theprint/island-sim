@@ -92,7 +92,7 @@ inline bool isStoneB(uint8_t t) {
 // ---------------------------------------------------------------- villagers
 enum Job : uint8_t { J_NONE, J_FARMER, J_WOOD, J_MINER, J_BUILDER, J_FISHER, J_HUNTER, J_GATHER, J_TRADER, J_ELDER, J_CHILD,
                      J_DOCTOR, J_SURGEON, J_TEACHER, J_PRIEST, J_HERDER, J_SMITH, J_SOLDIER, J_SCHOLAR,
-                     J_GUARD, J_JAILOR, J_BANDIT, J_MILLER, J_BAKER, J_BREWER, J_INNKEEPER, J_COUNT };
+                     J_GUARD, J_JAILOR, J_BANDIT, J_MILLER, J_BAKER, J_BREWER, J_INNKEEPER, J_FORESTER, J_COUNT };
 enum VState : uint8_t { S_IDLE, S_TOWORK, S_WORK, S_DELIVER, S_GOHOME, S_SLEEP, S_WANDER, S_TRADE_GO, S_TRADE_BACK,
                         S_MIGRATE, S_RAID_GO, S_RAID_BACK, S_FESTIVAL, S_SCHOOL,
                         S_JAILED,   // in a cell or held captive (hidden; home = the jail / hideout)
@@ -159,6 +159,7 @@ void rollTraits(Villager& c, const Villager* mom, const Villager* dad);
 int compat(const Villager& a, const Villager& b);            // how well two people get along (-8..+6)
 int talent(const Villager& v, int job);                      // -4..+4 aptitude for a job from personality
 void ensureTraits();                                         // repair villagers with missing/invalid traits
+int woodlotOf(int k);                                        // forest tiles on a tribe's own land (recounted daily)
 void comeOfAge(Villager& v);                                 // form the second trait from the child's upbringing
 // ---------------------------------------------------------------- animals
 enum AType : uint8_t { A_DEER, A_BOAR, A_SHEEP, A_WOLF, A_BEAR, A_COUNT };
