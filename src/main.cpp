@@ -248,6 +248,10 @@ static void printStats() {
     int captives = 0;
     for (int i = 0; i < MAX_VILLAGERS; i++)
       if (W.v[i].alive && (W.v[i].flags & VF_CAPTIVE) && (T.outlaw ? W.v[i].aux == k : W.v[i].tribe == k)) captives++;
+    Serial.printf("    larder grain %d veg %d fruit %d barley %d hops %d flour %d ale %d wine %d  diet %d/5 [%u %u %u %u %u]  "
+                  "Mi%d Ba%d Br%d In%d\n",
+                  T.grain, T.veg, T.fruit, T.barley, T.hops, T.flour, T.ale, T.wine, T.variety, T.eaten[0], T.eaten[1],
+                  T.eaten[2], T.eaten[3], T.eaten[4], jobs[J_MILLER], jobs[J_BAKER], jobs[J_BREWER], jobs[J_INNKEEPER]);
     Serial.printf("    %s gold %u corrupt %d infamy %d cells %d/%d guards %d jailors %d bandits %d captives %d banditHits %d duel %d\n",
                   T.outlaw ? "OUTLAWS" : "law", T.gold, T.corruption, T.infamy, T.prisoners, T.cells, jobs[J_GUARD],
                   jobs[J_JAILOR], jobs[J_BANDIT], captives, T.banditHits, T.duelA ? 1 : 0);

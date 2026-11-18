@@ -132,7 +132,7 @@ works, when you want to know.
   | Engineering | crafts | Smithing + Road building | Faster building and repairs; required for a City |
   | Preservation | farming | Husbandry | Stored food spoils half as fast |
   | Tanning | farming | Husbandry | Hides from deer and boar; hunters go out for furs before winter |
-  | Crop rotation | farming | Irrigation | Bigger harvests, blight half as likely |
+  | Crop rotation | farming | Irrigation | Bigger harvests, blight half as likely, planned rotation (kinder to the soil) |
   | Mysticism | lore | Theology | Seers foretell storm years; fewer storm injuries |
   | Alchemy | lore | Mysticism + Herbalism | Elixirs: milder sickness, elders live longer |
   | Occultism | lore | Alchemy + Astronomy | Rites that calm storms: half the damage and injuries |
@@ -141,6 +141,10 @@ works, when you want to know.
   | Fortification | war | Tactics + Engineering | Walls: raiders die far more often |
   | Sanitation | crafts | Engineering + Medicine | Bathhouse; less filth |
   | Feudal law | crafts | Currency | Fewer thieves get away; lets a Town or City take **vassals** |
+  | Milling | farming | Masonry | Windmill + **Miller**, Bakery + **Baker** (bread) |
+  | Brewing | farming | Husbandry | Hops, Brewery and Winery + **Brewer**, Tavern + **Innkeeper** |
+
+  Orchards need Husbandry, and a Granary needs Stonework.
 
   The later discoveries are expensive: a big city takes many years to learn them all.
 
@@ -184,6 +188,36 @@ works, when you want to know.
 - **Events**: plagues, crop blight, droughts, wildfires, famines, wolves, house fires, storms, bitter winters and
   old age (see *Hard times* below). Crowded or unhappy tribes produce **outcasts**, who walk off to found a new
   tribe somewhere free. Dead tribes leave ruins that slowly fade.
+
+## Land and harvest
+
+- **Crops**: every field grows one crop: **wheat, barley, hops, turnips, carrots, cabbage or beets**, each with its
+  own look when ripe. A crop takes about a week to ripen (hops twice that, and autumn sowings longer). Farmers sow
+  through spring and early summer and pick whatever the town is short of: grain, vegetables, or barley and hops
+  for the brewery. In winter the fields lie fallow.
+- **Soil**: each field has a fertility (worn out, fair, good, rich) that sets its yield. Grain and hops tire the
+  soil, cabbage and carrots a little; turnips and beets restore it, and a winter's rest helps. Worn-out fields look
+  dry and cracked. Farmers put a tired field down to turnips or beets (wise ones always; with **Crop rotation**
+  everyone does, and never sows grain after grain).
+- **The larder**: harvests go into raw stores (grain, vegetables, apples, barley, hops). Each day the households
+  cook from them: fresh vegetables and apples first, then bread or porridge, and a share of the **ale**, which was
+  "liquid bread" and counts as nourishment. Meat comes from hunters and herders, fish from fishers, and berries
+  count as fruit. Raw stores spoil slowly; a **granary** keeps them three times as long and lets the town hold more.
+- **A varied diet**: the town remembers what it has been eating across five food groups (bread and porridge,
+  vegetables, fruit, meat, fish). With four or five groups on the table, people live longer, recover from sickness
+  faster and are happier. With two or fewer, the opposite. Towns trade for what their table lacks.
+- **The food trades** (from **Milling** and **Brewing**):
+  - **Windmill** (miller): grain to flour. **Bakery** (baker): flour to bread, about 60% more food than porridge.
+  - **Orchards**: apple trees that blossom in spring and, once they're a year old, bear apples every autumn.
+    Farmers pick them.
+  - **Brewery** (brewer): barley and hops to ale. **Winery** (brewer): apples to wine.
+  - **Tavern** (innkeeper): pours ale and wine every evening. Some townsfolk stop for a drink on the way home,
+    which cheers the town (and its festivals) but makes for drunken brawls and a little more crime. Taverns,
+    breweries and wineries draw traders, and outlaws too, who carry off casks when they raid.
+- **Trade goods**: grain, vegetables, apples, barley, hops, ale and wine join food, wood, stone and pelts, each
+  valued by worth (a cask of wine is worth five loads of turnips).
+- **Harvest festival**: every autumn, once the fields are in, each farming town celebrates the harvest (with ale,
+  if it has any).
 
 ## Hard times
 

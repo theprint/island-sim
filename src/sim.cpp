@@ -210,6 +210,13 @@ static const BInfo BI[B_COUNT] = {
     {10, 40, 4, 0, TC_MASONRY},        // DUNGEON (a city's jail, rebuilt: 20 cells)
     {12, 24, 4, 3, TC_SMITHING},       // GUARDHOUSE (city guards bunk there)
     {0, 0, 0, 0, 255},                 // HIDEOUT (an outlaw camp and its stash)
+    {16, 8, 1, 0, TC_STONEWORK},       // GRANARY (grain, vegetables and apples keep)
+    {20, 10, 2, 0, TC_MILLING},        // WINDMILL (grain -> flour)
+    {12, 14, 2, 0, TC_MILLING},        // BAKERY (flour -> bread)
+    {16, 10, 1, 0, TC_BREWING},        // BREWERY (barley + hops -> ale)
+    {14, 8, 1, 0, TC_BREWING},         // WINERY (apples -> wine)
+    {18, 8, 1, 0, TC_BREWING},         // TAVERN
+    {6, 0, 0, 0, TC_HUSBANDRY},        // ORCHARD (apple trees: fruit in autumn)
 };
 
 #define TB(t) (1u << (t))
@@ -239,6 +246,8 @@ const TechInfo techInfo[TC_COUNT] = {
     {"Fortification", 4400, TB(TC_TACTICS) | TB(TC_ENGINEERING), FL_WAR, "Walls: raiders fear the town"},
     {"Sanitation", 3600, TB(TC_ENGINEERING) | TB(TC_MEDICINE), FL_CRAFT, "Bathhouse, cleaner streets"},
     {"Feudal law", 2400, TB(TC_CURRENCY), FL_CRAFT, "Courts, vassals & fealty"},
+    {"Milling", 600, TB(TC_MASONRY), FL_FOOD, "Windmill & bakery: bread"},
+    {"Brewing", 500, TB(TC_HUSBANDRY), FL_FOOD, "Hops, brewery, winery, tavern"},
 };
 
 static bool canBuild(int k, int type) {
@@ -434,6 +443,11 @@ static const int8_t TALENT[J_COUNT][PT_COUNT] = {
     /*GUARD  */ {0, 0, 2, 0, 0, 2, -1, 1, -1, 0, 0, 1, 1, -1, 0, 0, -1, 1, 0, 0, 0, 0, 1, -1, 2, -2},
     /*JAILOR */ {-1, 0, 2, 0, 0, 1, -1, 1, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, -2, 1, 0, 1, 1, 0, 0, 0},
     /*BANDIT */ {-1, 2, 2, 0, 0, 2, 0, 0, 1, 1, 0, 0, 1, -1, 1, 0, 2, 0, -1, 2, 0, 0, 0, 0, -2, 2},
+    //            Nur Sly Str Cur Pio Brv Lzy Dil Grd Qrl Chr Clv Hdy Sck Rst Grn Rck Cal Emp Soc Opt Pes Pat Imp Pri Dev
+    /*MILLER */ {0, 0, 2, 0, 0, 0, -1, 1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 1, 0, 0, 0, 0, 1, -1, 0, 0},
+    /*BAKER  */ {1, 0, 0, 0, 0, 0, -1, 2, 0, -1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, -1, 0, 0},
+    /*BREWER */ {0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0, 1, -1, 1, 0, 0, 0, 0, 2, -2, 0, 0},
+    /*INNKEEP*/ {0, 1, 0, 0, 0, 0, 0, 0, 1, -2, 2, 0, 0, 0, 0, 0, 0, 0, 1, -1, 1, -1, 1, -1, 0, 0},
 };
 
 int talent(const Villager& v, int job) {
@@ -545,7 +559,7 @@ static int speedOf(const Villager& v) {
   else if (t == T_MOUNTAIN) s /= 2;
   const Tile& nt = tileAt(v.nx, v.ny);
   if ((nt.t & TF_ROAD) && nt.res >= 70) s = s * 8 / 5;           // paved road in good repair
-  else if ((nt.t & TF_ROAD) || wear(v.nx, v.ny) >= 14) s = s * 5 / 4;  // rutted road / worn dirt path
+  else if ((nt.t & TF_ROAD) || ((nt.t & TF_MASK) != T_FARM && wear(v.nx, v.ny) >= 14)) s = s * 5 / 4;  // rutted road / worn path
   if (W.stormTicks) s = s * 3 / 4;                                // leaning into the gale
   return s;
 }
@@ -603,14 +617,34 @@ static void homeFor(const Villager& v, int* ox, int* oy) {
   *ox = W.t[v.tribe].cx; *oy = W.t[v.tribe].cy;
 }
 
-static void deposit(Tribe& T, uint8_t r, int amt) {
-  if (r == R_FOOD || r == R_FISH) T.food = imin(T.food + amt, 30000);
-  else if (r == R_WOOD) T.wood = imin(T.wood + amt, 30000);
-  else if (r == R_STONE) T.stone = imin(T.stone + amt, 30000);
-  else if (r == R_PELT) T.pelts = imin(T.pelts + amt, 30000);
-}
 static int16_t* stockOf(Tribe& T, uint8_t r) {
-  return r == R_WOOD ? &T.wood : (r == R_STONE ? &T.stone : (r == R_PELT ? &T.pelts : &T.food));
+  switch (r) {
+    case R_WOOD: return &T.wood;
+    case R_STONE: return &T.stone;
+    case R_PELT: return &T.pelts;
+    case R_GRAIN: return &T.grain;
+    case R_VEG: return &T.veg;
+    case R_FRUIT: return &T.fruit;
+    case R_ALE: return &T.ale;
+    case R_WINE: return &T.wine;
+    case R_BARLEY: return &T.barley;
+    case R_HOPS: return &T.hops;
+    default: return &T.food;  // food and fish
+  }
+}
+static inline void eat(Tribe& T, int group, int amt) { T.eaten[group] = (uint16_t)imin(60000, T.eaten[group] + amt); }
+static void deposit(Tribe& T, uint8_t r, int amt) {
+  if (amt <= 0 || r == R_NONE) return;
+  int16_t* s = stockOf(T, r);
+  *s = (int16_t)imin(*s + amt, 30000);
+  if (r == R_FISH) eat(T, FG_FISH, amt);       // goes straight into the pot
+  else if (r == R_FOOD) eat(T, FG_MEAT, amt);  // game, mutton, salted provisions
+}
+// what a load of each good is worth in trade (a load of food = 1)
+static int goodValue(uint8_t r) {
+  static const uint8_t v[R_COUNT] = {0, 1, 1, 1, 1, 5, 1, 1, 2, 3, 5, 1, 2};
+  if (r == R_PELT) return curSeason() == WINTER || curSeason() == AUTUMN ? 6 : 4;
+  return r < R_COUNT ? v[r] : 1;
 }
 
 static void wander(Villager& v, int ax, int ay, int r, uint8_t st) {
@@ -722,12 +756,69 @@ static bool pRoadRepair(int x, int y, void* c) {
   return (t.t & TF_ROAD) && t.res < 90 && pPave(x, y, c);
 }
 
+// fields by crop, per tribe (recounted daily; not saved)
+static uint8_t cropCount[MAX_TRIBES][CR_COUNT];
+
+static inline bool depletes(int c) { return c == CR_WHEAT || c == CR_BARLEY || c == CR_HOPS; }
+static inline bool restores(int c) { return c == CR_TURNIP || c == CR_BEET; }
+
+// What to sow on this field: whatever the town is shortest of, but a tired field gets turnips or beets,
+// and a town that knows crop rotation never plants the same family twice running.
+static int chooseCrop(const Villager& v, const Tile& t) {
+  const Tribe& T = W.t[v.tribe];
+  int k = v.tribe, pop = imax(4, T.pop), last = cropOf(t), soil = soilOf(t);
+  bool rot = hasTech(T, TC_ROTATION);
+  bool wise = rot || hasPers(v, PT_GREEN) || hasPers(v, PT_CLEVER) || hasPers(v, PT_PATIENT);
+  if (soil <= 1 && (wise ? true : rndi(2))) return rndi(2) ? CR_TURNIP : CR_BEET;  // let it recover
+  int w[CR_COUNT] = {0};
+  auto need = [&](int have, int target) { return iclamp((target - have) * 100 / imax(1, target), 0, 100); };
+  w[CR_WHEAT] = 30 + need(T.grain, pop * 12);
+  int vegW = 25 + need(T.veg, pop * 6);
+  w[CR_TURNIP] = w[CR_CARROT] = w[CR_CABBAGE] = w[CR_BEET] = vegW;
+  bool brewing = hasTech(T, TC_BREWING) && countB(k, B_BREWERY);
+  // a brewery takes three barley to every hop
+  w[CR_BARLEY] = brewing ? 25 + need(T.barley, pop + 30) : (T.barley < pop ? 5 : 0);
+  w[CR_HOPS] = brewing ? 5 + need(T.hops, 15) / 2 : 0;
+  for (int c = 1; c < CR_COUNT; c++) {
+    w[c] = w[c] * 8 / (8 + cropCount[k][c]);                       // spread the planting around
+    if (rot && depletes(c) && depletes(last)) w[c] /= 3;           // rotate: no grain after grain
+    if (rot && c == last) w[c] /= 2;
+  }
+  int best = CR_WHEAT, bw = -1;
+  for (int c = 1; c < CR_COUNT; c++) {
+    if (w[c] <= 0) continue;  // nobody wants it (no hops without a brewery)
+    int s = w[c] + rndi(w[c] / 3 + 1);
+    if (s > bw) { bw = s; best = c; }
+  }
+  return best;
+}
+
+// an orchard of ours with apples still on the trees
+static int ripeOrchard(int k, int x, int y) {
+  int best = -1, bd = 1 << 20;
+  for (int i = 0; i < MAX_BUILDINGS; i++) {
+    const Building& b = W.b[i];
+    if (b.tribe != k || b.type != B_ORCHARD || b.progress < 100 || b.pad < 3) continue;
+    int d = cheb(x, y, b.x, b.y);
+    if (d < bd) { bd = d; best = i; }
+  }
+  return best;
+}
+
 static bool decideFarmer(Villager& v) {
   Tribe& T = W.t[v.tribe];
   g_predTribe = v.tribe;
   // blight first: burn the sick crop before it spreads
   if (goFind(v, pBlight, nullptr, 1800)) { startWork(v, TASK_BLIGHT, 30); return true; }
   if (goFind(v, pRipe, nullptr, 1800)) { startWork(v, 1, 40); return true; }
+  // autumn: the apples are in
+  if (curSeason() == AUTUMN) {
+    int o = ripeOrchard(v.tribe, v.x, v.y);
+    if (o >= 0 && goTo(v, W.b[o].x, W.b[o].y)) {
+      v.task = 5; v.aux = o; v.state = S_TOWORK; v.timer = workScale(v, J_FARMER, 40); v.stuck = 0;
+      return true;
+    }
+  }
   if (canPlant()) {
     if (goFind(v, pSow, nullptr, 1800)) { startWork(v, 2, 25); return true; }
     int wanted = T.pop * 3 / 2 + 2;
@@ -811,6 +902,16 @@ static void decide(Villager& v) {
   }
   float quit = hasPers(v, PT_LAZY) ? 0.74f : (hasPers(v, PT_DILIGENT) ? 0.84f : 0.80f);
   bool evening = f >= quit || f < 0.20f;
+  // early evening: a few adults stop at the tavern for a drink first (if there's anything to pour)
+  if (evening && !v.carryAmt && v.task != 91 && f >= quit && f < 0.88f && v.ageDays >= ADULT_DAYS && !(v.flags & VF_SICK) &&
+      T.ale + T.wine > 0 && chance(hasPers(v, PT_CHARMING) || hasPers(v, PT_RECKLESS) || hasPers(v, PT_OPTIMIST) ? 350 : 180)) {
+    int tv = nearestBuildingOf(v.tribe, B_TAVERN, v.x, v.y);
+    if (tv >= 0) {
+      wander(v, W.b[tv].x, W.b[tv].y, 1, S_WANDER);
+      v.task = 91; v.timer = 60 + rndi(90);
+      return;
+    }
+  }
   if (evening) {
     if (v.carryAmt) goDeliver(v); else goHome(v);
     return;
@@ -876,6 +977,14 @@ static void decide(Villager& v) {
     case J_SMITH: ok = goStation(v, B_WORKSHOP, 120); break;
     case J_SCHOLAR: ok = goStation(v, B_LIBRARY, 150) || goStation(v, B_SCHOOL, 150); break;
     case J_JAILOR: ok = goStation(v, B_DUNGEON, 150) || goStation(v, B_JAIL, 150); break;
+    // the food trades: each works at their building while there's something to work with
+    case J_MILLER: if (T.grain >= 4) ok = goStation(v, B_WINDMILL, 100); break;
+    case J_BAKER: if (T.flour >= 3) ok = goStation(v, B_BAKERY, 100); break;
+    case J_BREWER:
+      if (T.barley >= 3 && T.hops >= 1) ok = goStation(v, B_BREWERY, 120, 0);
+      if (!ok && T.fruit >= 4) ok = goStation(v, B_WINERY, 120, 1);
+      break;
+    case J_INNKEEPER: ok = goStation(v, B_TAVERN, 150); break;
     case J_GUARD:
       if (T.outlaw) {  // minding the stash
         wander(v, T.cx, T.cy, 1, S_WANDER);
@@ -1065,6 +1174,30 @@ static void finishWork(Villager& v, int idx) {
     case J_SURGEON: case J_TEACHER: case J_SMITH:
       T.knowledge++;
       break;
+    case J_MILLER: {  // grain -> flour
+      int g = imin(T.grain, 6 + (hasPers(v, PT_STRONG) ? 2 : 0));
+      T.grain -= g; T.flour = imin(30000, T.flour + g);
+      break;
+    }
+    case J_BAKER: {  // flour -> bread: much more food than boiling the grain
+      int f = imin(T.flour, 10);
+      T.flour -= f;
+      T.food = imin(30000, T.food + f * 8 / 5);
+      eat(T, FG_GRAIN, f);
+      if (seen && rndi(2)) fxSpawn(FX_SMOKE, v.x * TILE + 4, v.y * TILE - 2);
+      break;
+    }
+    case J_BREWER:
+      if (v.task == 1) {  // apples -> wine
+        int a = imin(T.fruit, 4);
+        T.fruit -= a; T.wine = imin(30000, T.wine + a / 2);
+      } else if (T.barley >= 3 && T.hops >= 1) {  // barley and hops -> ale
+        T.barley -= 3; T.hops -= 1; T.ale = imin(30000, T.ale + 4);
+      }
+      break;
+    case J_INNKEEPER:
+      if (seen && rndi(3) == 0) fxTile(FX_HEART, v.x, v.y);
+      break;
     case J_SCHOLAR: {
       // scholars push the current research; much better at what they love, slower at the rest
       int pts = 2 + (educated(v) ? 1 : 0) + (T.trait == TR_SCHOLAR && rndi(2) ? 1 : 0);
@@ -1085,18 +1218,38 @@ static void finishWork(Villager& v, int idx) {
       v.carry = R_FOOD; v.carryAmt = 2 + (T.era >= 2 ? 1 : 0) + (hasPers(v, PT_GREEN) ? 1 : 0);
       break;
     case J_FARMER:
+      if (v.task == 5) {  // picking apples
+        if (v.aux < MAX_BUILDINGS && W.b[v.aux].type == B_ORCHARD && W.b[v.aux].pad) {
+          Building& ob = W.b[v.aux];
+          int n = imin(ob.pad, 4);
+          ob.pad -= n;
+          v.carry = R_FRUIT; v.carryAmt = n * 3 + (hasPers(v, PT_GREEN) ? 2 : 0);
+          if (seen) fxTile(FX_LEAF, ob.x, ob.y);
+        }
+        break;
+      }
       if (tt != T_FARM && v.task != 3) break;
       if (v.task == 1 && t.res == CROP_RIPE) {
         t.res = 0;
-        v.carry = R_FOOD;
-        // (crops take a week to ripen, so a harvest is a big one)
-        v.carryAmt = (4 + T.era + (W.rainTicks ? 1 : 0) + (hasTech(T, TC_IRRIGATION) ? 2 : 0) + (hasPers(v, PT_GREEN) ? 2 : 0) +
-                      (hasTech(T, TC_ROTATION) ? 2 : 0)) * 3 / 2;
+        int c = cropOf(t) ? cropOf(t) : CR_WHEAT;
+        // (crops take a week to ripen, so a harvest is a big one; good soil gives more, worn soil less)
+        static const uint8_t soilPct[4] = {50, 80, 100, 125};
+        int base = (4 + T.era + (W.rainTicks ? 1 : 0) + (hasTech(T, TC_IRRIGATION) ? 2 : 0) + (hasPers(v, PT_GREEN) ? 2 : 0) +
+                    (hasTech(T, TC_ROTATION) ? 2 : 0)) * 3 / 2 * soilPct[soilOf(t)] / 100;
+        v.carry = c == CR_WHEAT ? R_GRAIN : (c == CR_BARLEY ? R_BARLEY : (c == CR_HOPS ? R_HOPS : R_VEG));
+        v.carryAmt = (uint8_t)imax(1, c == CR_HOPS ? base / 2 : base);
+        // grain and hops tire the soil; turnips and beets put it back (crop rotation helps both ways)
+        bool rot = hasTech(T, TC_ROTATION);
+        if (depletes(c) && chance(rot ? 300 : 500)) setSoil(t, soilOf(t) - 1);
+        else if ((c == CR_CABBAGE || c == CR_CARROT) && chance(rot ? 150 : 250)) setSoil(t, soilOf(t) - 1);
+        else if (restores(c) && chance(rot ? 600 : 400)) setSoil(t, soilOf(t) + 1);
         if (seen) fxTile(FX_DUST, v.tx, v.ty);
       } else if (v.task == 2 && t.res == 0 && canPlant()) {
+        setCrop(t, chooseCrop(v, t));
         t.res = 1;
       } else if (v.task == 3 && tt == T_GRASS && !t.bld) {
-        setTerr(v.tx, v.ty, T_FARM); t.res = 0; t.meta = (t.meta & 7) | 0;
+        setTerr(v.tx, v.ty, T_FARM); t.res = 0; t.meta = (t.meta & 7);
+        setSoil(t, 2);  // fresh ground is good soil
         if (!o) t.meta = (t.meta & ~7) | (v.tribe + 1);
         T.farms++;
         if (seen) fxTile(FX_DUST, v.tx, v.ty);
@@ -1140,7 +1293,7 @@ static void finishWork(Villager& v, int idx) {
     case J_GATHER:
       if (tt == T_GRASS && (t.t & TF_BUSH) && t.res >= 100) {
         t.res -= 100;
-        v.carry = R_FOOD; v.carryAmt = v.job == J_CHILD ? 1 : 2;
+        v.carry = R_FRUIT; v.carryAmt = v.job == J_CHILD ? 1 : 2;  // berries count as fruit in the diet
       }
       break;
     case J_BUILDER: {
@@ -1157,7 +1310,8 @@ static void finishWork(Villager& v, int idx) {
         b.hp = 100;
         T.project = 0;
         if (b.type >= B_STORE && b.type != B_RUIN)
-          chronicle(v.tribe, b.x, b.y, "%s built a %s", T.name, buildingName(b.type));
+          chronicle(v.tribe, b.x, b.y, strchr("AEIOU", buildingName(b.type)[0]) ? "%s built an %s" : "%s built a %s", T.name,
+                    buildingName(b.type));
         if (b.type == B_PASTURE)
           for (int s = 0; s < 3; s++) {
             int ai = spawnAnimal(A_SHEEP, b.x, b.y);
@@ -1212,6 +1366,25 @@ static void freeVassal(int k, const char* how) {
   chronicle(k, T.cx, T.cy, how, T.name, W.t[lord].name);
 }
 
+// how much of a good a town keeps for itself before it will trade any away
+static int tradeReserve(const Tribe& T, int k, uint8_t r) {
+  int pop = T.pop;
+  switch (r) {
+    case R_FOOD: return pop * 4 + 8;
+    case R_WOOD: return 25 + (curSeason() == AUTUMN || curSeason() == WINTER ? pop * 6 : 0);
+    case R_STONE: return 20;
+    case R_PELT: return pop / 3 + 1;
+    case R_GRAIN: return pop * 8;
+    case R_VEG: return pop * 3;
+    case R_FRUIT: return pop * 2 + (countB(k, B_WINERY) ? 20 : 0);
+    case R_ALE: return pop / 4 + 6;
+    case R_WINE: return 6;
+    case R_BARLEY: return countB(k, B_BREWERY) ? 30 : 5;
+    case R_HOPS: return countB(k, B_BREWERY) ? 10 : 0;
+    default: return 1000;
+  }
+}
+
 static void doTrade(Villager& v, int idx) {
   Tribe& T = W.t[v.tribe];
   int p = v.aux;
@@ -1230,11 +1403,10 @@ static void doTrade(Villager& v, int idx) {
     bool crook = (hasPers(v, PT_SLY) || hasPers(v, PT_GREEDY) || hasPers(v, PT_DEVIOUS) || hasPers(v, PT_SOCIOPATH)) &&
                  !hasPers(v, PT_PRINCIPLED);
     int bonus = (crook ? 3 : 0) + (hasPers(v, PT_CALCULATED) ? 2 : 0) + (hasPers(v, PT_CHARMING) ? 1 : 0);
-    // a pelt is worth about five loads of anything else (more in winter)
-    int pv = curSeason() == WINTER || curSeason() == AUTUMN ? 6 : 4;
-    int value = give == R_PELT ? amt * pv : amt;
-    if (want == R_PELT) value = imax(1, (value + bonus) / pv), bonus = 0;
-    int got = imin(value + (want == R_PELT ? 0 : (tribeHas(p, B_MARKET) ? 3 : 0) + bonus), imax(0, *stock - (want == R_PELT ? 0 : 4)));
+    // goods change hands by worth: a pelt or a cask of wine is worth several loads of turnips
+    int gv = goodValue(give), wv = goodValue(want);
+    int value = amt * gv + (tribeHas(p, B_MARKET) ? 3 : 0) + bonus;
+    int got = imin(imax(1, value / wv), imax(0, *stock - (wv >= 4 ? 0 : 4)));
     *stock -= got;
     v.carry = want; v.carryAmt = got;
     int warmth = 6 + (hasPers(v, PT_CHARMING) ? 4 : 0) - (hasPers(v, PT_QUARREL) ? 4 : 0) + (hasPers(v, PT_PRINCIPLED) ? 2 : 0);
@@ -1271,10 +1443,13 @@ static void doRaid(Villager& v) {
   v.carry = R_FOOD; v.carryAmt = stolen;
   relAdd(v.tribe, p, -6);
   P.threat = 0;
-  if (isBand(v.tribe)) {  // bandits also lift what purses they can find
+  if (isBand(v.tribe)) {  // bandits also lift what purses (and casks) they can find
     P.banditHits = 0;
     int g = imin((int)P.gold, 5 + rndi(10));
     P.gold -= g; W.t[v.tribe].gold = imin(60000, W.t[v.tribe].gold + g);
+    int a = imin((int)imax(0, P.ale), 4), w = imin((int)imax(0, P.wine), 2);
+    P.ale -= a; P.wine -= w;
+    W.t[v.tribe].ale = imin(30000, W.t[v.tribe].ale + a); W.t[v.tribe].wine = imin(30000, W.t[v.tribe].wine + w);
   }
   if (P.liege && P.liege - 1 != v.tribe) relAdd(v.tribe, P.liege - 1, -8);  // their lord takes note
   if (tileOnScreen(v.x, v.y)) fxTile(FX_DUST, v.x, v.y);
@@ -1935,9 +2110,16 @@ static void assignJobs(int k) {
     else if (tribeHas(k, B_SCHOOL) && T.era >= 2) spec[J_SCHOLAR] = 1;
     if (tribeHas(k, B_GUARDHOUSE)) spec[J_GUARD] = imax(1, T.pop / 12);  // a city guard for every 12 souls
     if (T.prisoners) spec[J_JAILOR] = countB(k, B_JAIL) + countB(k, B_DUNGEON) * 3;
-    int budget = R * 2 / 5;  // never more than two fifths of the workforce
-    // posts filled in order of need: someone must mind the prisoners and keep the peace before the rest
-    static const uint8_t prio[] = {J_JAILOR, J_DOCTOR, J_GUARD, J_SOLDIER, J_PRIEST, J_SURGEON, J_TEACHER, J_HERDER, J_SMITH, J_SCHOLAR};
+    // the food trades
+    if (tribeHas(k, B_WINDMILL)) spec[J_MILLER] = 1;
+    if (tribeHas(k, B_BAKERY)) spec[J_BAKER] = 1 + T.pop / 40;
+    spec[J_BREWER] = countB(k, B_BREWERY) + countB(k, B_WINERY);
+    if (tribeHas(k, B_TAVERN)) spec[J_INNKEEPER] = 1;
+    int budget = R * 3 / 5;  // a big town runs on its trades: up to three fifths of the workforce
+    // posts filled in order of need: prisoners minded, the sick tended, the temple and the flocks kept,
+    // bread baked, then the swords, then the rest
+    static const uint8_t prio[] = {J_JAILOR, J_DOCTOR, J_PRIEST, J_HERDER, J_MILLER, J_BAKER, J_GUARD, J_BREWER, J_INNKEEPER,
+                                   J_SOLDIER, J_TEACHER, J_SMITH, J_SURGEON, J_SCHOLAR};
     for (uint8_t j : prio) {
       if (budget <= 0) break;
       int n = imin(spec[j], budget);
@@ -1945,9 +2127,10 @@ static void assignJobs(int k) {
     }
   }
   int w[J_COUNT] = {0};
-  bool hungry = T.food < T.pop * 3;
+  int edible = T.food + imax(0, T.grain) + imax(0, T.veg) + imax(0, T.fruit);  // the pot plus the raw stores
+  bool hungry = edible < T.pop * 3;
   w[J_FARMER] = season == WINTER ? 0 : (season == AUTUMN ? 3 : 6) + (hungry ? 2 : 0);
-  if (T.food > T.pop * 30) w[J_FARMER] = imin(w[J_FARMER], 2);  // granaries are bursting
+  if (edible > T.pop * 30) w[J_FARMER] = imin(w[J_FARMER], 2);  // granaries are bursting
   // stop hoarding: cutters and miners rest once the stockpile is comfortable
   // (but firewood for the winter comes first: each home burns a load or two a night)
   bool cold = season == AUTUMN || season == WINTER;
@@ -2001,7 +2184,8 @@ static void assignJobs(int k) {
       isFree[worst] = 1; have[j]--;
     }
   static const uint8_t order[] = {J_PRIEST, J_DOCTOR, J_SURGEON, J_TEACHER, J_SMITH, J_SOLDIER, J_SCHOLAR, J_GUARD,
-                                  J_JAILOR, J_HERDER, J_BUILDER, J_HUNTER, J_FARMER, J_FISHER, J_WOOD, J_MINER, J_GATHER};
+                                  J_JAILOR, J_MILLER, J_BAKER, J_BREWER, J_INNKEEPER, J_HERDER,
+                                  J_BUILDER, J_HUNTER, J_FARMER, J_FISHER, J_WOOD, J_MINER, J_GATHER};
   for (uint8_t j : order)
     while (have[j] < want[j]) {
       int best = -1, bt = -99;
@@ -2019,7 +2203,7 @@ static void assignJobs(int k) {
       v.job = J_GATHER;
     }
   // a natural talent may take over a specialist post from someone poorly suited (one swap a day)
-  for (int i = 0; i < 10; i++) {
+  for (int i = 0; i < 14; i++) {
     uint8_t j = order[i];
     int inc = -1, it = 99, cand = -1, ct = -99;
     for (int n = 0; n < A; n++) {
@@ -2075,6 +2259,13 @@ static void chooseProject(int k) {
         {B_HOSPITAL, !countB(k, B_HOSPITAL) && T.pop >= 18},
         {B_LIBRARY, !countB(k, B_LIBRARY) && T.pop >= 16},
         {B_BARRACKS, !countB(k, B_BARRACKS) && (T.pop >= 20 || T.threat < 8)},
+        {B_GRANARY, countB(k, B_GRANARY) < 1 + T.pop / 50 && T.farms >= 8},
+        {B_ORCHARD, countB(k, B_ORCHARD) < imin(4, 1 + T.pop / 25)},
+        {B_WINDMILL, !countB(k, B_WINDMILL) && T.pop >= 16},
+        {B_BAKERY, !countB(k, B_BAKERY) && countB(k, B_WINDMILL)},
+        {B_BREWERY, !countB(k, B_BREWERY) && T.pop >= 14},
+        {B_WINERY, !countB(k, B_WINERY) && countB(k, B_ORCHARD) >= 2},
+        {B_TAVERN, !countB(k, B_TAVERN) && T.pop >= 16 && (countB(k, B_BREWERY) || countB(k, B_WINERY))},
         {B_BATHHOUSE, !countB(k, B_BATHHOUSE) && T.filth >= 25},
         {B_JAIL, !countB(k, B_JAIL) && !countB(k, B_DUNGEON) && T.pop >= 18 && (T.crime >= 10 || T.pop >= 30)},
         {B_GUARDHOUSE, !countB(k, B_GUARDHOUSE) && T.crime >= 15},
@@ -2201,11 +2392,26 @@ static void tradeDecision(int k) {
     if (W.v[i].alive && W.v[i].tribe == k && W.v[i].job == J_TRADER) return;
   int need = R_NONE, offer = R_NONE;
   bool cold = curSeason() == AUTUMN || curSeason() == WINTER;
-  if (T.food < T.pop * 3) need = R_FOOD;
+  int total = 0;
+  for (int g = 0; g < FG_COUNT; g++) total += T.eaten[g];
+  auto lacking = [&](int g) { return total >= 20 && T.eaten[g] * 10 < total; };
+  bool brewery = countB(k, B_BREWERY) > 0;
+  if (T.food < T.pop * 3 && T.grain + T.veg < T.pop * 3) need = R_FOOD;
   else if (T.wood < 15 + (cold ? T.pop * 3 : 0)) need = R_WOOD;
   else if (T.era >= 1 && T.stone < 15) need = R_STONE;
   else if (cold && T.pelts < T.pop / 4) need = R_PELT;  // furs for the winter
+  else if (T.variety <= 3 && lacking(FG_FRUIT)) need = R_FRUIT;  // a varied table
+  else if (T.variety <= 3 && lacking(FG_VEG)) need = R_VEG;
+  else if (T.variety <= 3 && lacking(FG_GRAIN)) need = R_GRAIN;
+  else if (brewery && T.hops < 4) need = R_HOPS;
+  else if (brewery && T.barley < 9) need = R_BARLEY;
+  else if (countB(k, B_TAVERN) && T.ale + T.wine < T.pop / 8 + 2) need = R_ALE;
   if (T.pelts > T.pop / 3 + 2) offer = R_PELT;
+  else if (T.wine > tradeReserve(T, k, R_WINE) + 4) offer = R_WINE;
+  else if (T.ale > tradeReserve(T, k, R_ALE) + 8) offer = R_ALE;
+  else if (T.fruit > tradeReserve(T, k, R_FRUIT) + 10) offer = R_FRUIT;
+  else if (T.veg > tradeReserve(T, k, R_VEG) + 10) offer = R_VEG;
+  else if (T.grain > tradeReserve(T, k, R_GRAIN) + 20) offer = R_GRAIN;
   else if (T.food > T.pop * 6 + 10) offer = R_FOOD;
   else if (T.wood > 40 + (cold ? T.pop * 6 : 0)) offer = R_WOOD;
   else if (T.stone > 35) offer = R_STONE;
@@ -2222,19 +2428,18 @@ static void tradeDecision(int k) {
     if (P.infamy >= 70 && swords < 2) continue;
     if (P.infamy >= 85) continue;
     int dist = cheb(T.cx, T.cy, P.cx, P.cy);
-    int score = rel - dist / 2 + (tribeHas(p, B_MARKET) ? 10 : 0) + rndi(10) - P.infamy / 2;
+    // markets, taverns, breweries and wineries draw traders
+    int score = rel - dist / 2 + (tribeHas(p, B_MARKET) ? 10 : 0) + (tribeHas(p, B_TAVERN) ? 6 : 0) +
+                (tribeHas(p, B_BREWERY) || tribeHas(p, B_WINERY) ? 3 : 0) + rndi(10) - P.infamy / 2;
     // what could P give?
     int pWant = R_NONE;
-    if (need == R_FOOD && P.food > P.pop * 4 + 8) pWant = R_FOOD;
-    else if (need == R_WOOD && P.wood > 25) pWant = R_WOOD;
-    else if (need == R_STONE && P.stone > 20) pWant = R_STONE;
-    else if (need == R_PELT && P.pelts > P.pop / 3 + 1) pWant = R_PELT;
-    else if (offer == R_PELT && P.pelts < P.pop / 4) pWant = P.food > P.pop * 5 + 10 ? R_FOOD : (P.wood > 30 ? R_WOOD : R_NONE);
+    auto spare = [&](uint8_t r) { return *stockOf(P, r) > tradeReserve(P, p, r) + 6; };
+    if (need != R_NONE && spare(need)) pWant = need;
     else if (offer != R_NONE) {
       // friendly exchange of surpluses
-      if (offer != R_WOOD && P.wood > 30) pWant = R_WOOD;
-      else if (offer != R_STONE && P.stone > 25) pWant = R_STONE;
-      else if (offer != R_FOOD && P.food > P.pop * 5 + 10) pWant = R_FOOD;
+      static const uint8_t swap[] = {R_WOOD, R_STONE, R_FOOD, R_FRUIT, R_VEG, R_GRAIN, R_ALE, R_WINE};
+      for (uint8_t r : swap)
+        if (r != offer && spare(r) && *stockOf(T, r) < tradeReserve(T, k, r) * 2) { pWant = r; break; }
     }
     if (pWant != R_NONE && (offer != R_NONE || need != R_NONE)) {
       if (score > bestScore) { bestScore = score; bestP = p; bestWant = pWant; gift = false; }
@@ -2247,8 +2452,9 @@ static void tradeDecision(int k) {
   if (bestP < 0) return;
   uint8_t give = gift ? R_FOOD : (offer != R_NONE ? offer : (T.food > T.pop * 3 ? R_FOOD : (T.wood > 15 ? R_WOOD : R_STONE)));
   int16_t* stock = stockOf(T, give);
-  int amt = give == R_PELT ? imin(3, *stock - T.pop / 4) : imin(gift ? 15 : 8 + (tribeHas(k, B_MARKET) ? 4 : 0), *stock / 2);
-  if (amt < (give == R_PELT ? 1 : 3)) return;
+  int amt = goodValue(give) >= 4 ? imin(3, *stock - tradeReserve(T, k, give))  // pelts and wine go by the few
+                                 : imin(gift ? 15 : 8 + (tribeHas(k, B_MARKET) ? 4 : 0), *stock / 2);
+  if (amt < (goodValue(give) >= 4 ? 1 : 3)) return;
   // choose a trader
   int best = -1, bt = -99;  // the tribe's most natural trader goes
   for (int i = 0; i < MAX_VILLAGERS; i++) {
@@ -2719,7 +2925,9 @@ static void brawls() {
     if (!a.alive || (a.flags & VF_HIDDEN) || a.ageDays < ADULT_DAYS || a.state == S_MIGRATE) continue;
     int temper = hasPers(a, PT_QUARREL) ? 6 : ((hasPers(a, PT_IMPATIENT) || hasPers(a, PT_SOCIOPATH)) ? 3 : 1);
     if (hasPers(a, PT_PATIENT) || hasPers(a, PT_EMPATHIC)) temper = 0;
-    if (!temper || !chance(temper * (100 + W.t[a.tribe].crime * 2) / 100)) continue;  // city streets are rougher
+    // city streets are rougher, and a drinker at the tavern after dark is quicker with their fists
+    int drunk = a.task == 91 ? 3 : 1;
+    if (!temper || !chance(temper * drunk * (100 + W.t[a.tribe].crime * 2) / 100)) continue;
     for (int j = 0; j < MAX_VILLAGERS; j++) {
       Villager& b = W.v[j];
       if (j == i || !b.alive || (b.flags & VF_HIDDEN) || b.ageDays < ADULT_DAYS || cheb(a.x, a.y, b.x, b.y) > 1) continue;
@@ -2756,6 +2964,77 @@ static void brawls() {
       break;
     }
   }
+}
+
+// =====================================================================================  land & harvest
+// The kitchen: each day the households cook from the raw stores into the pot (T.food) that everyone eats from.
+// Fresh vegetables and apples first, then bread (from the bakery) or porridge boiled from grain, and a share of the
+// ale (liquid bread). What goes into the pot is remembered by food group, and a varied diet keeps people healthy.
+static void kitchenDaily(int k) {
+  Tribe& T = W.t[k];
+  int need = T.pop + 2;
+  int v = imin((int)imax(0, T.veg), need / 2 + 1);
+  T.veg -= v; T.food = imin(30000, T.food + v); eat(T, FG_VEG, v);
+  int keepFruit = countB(k, B_WINERY) ? 20 : 0;  // the winery wants some of the apples
+  int fr = imin(imax(0, T.fruit - keepFruit), need / 4 + 1);
+  T.fruit -= fr; T.food = imin(30000, T.food + fr); eat(T, FG_FRUIT, fr);
+  // porridge from grain, unless the bakery is turning it into bread; more when the pot runs low
+  bool baking = countB(k, B_BAKERY) && T.flour > 0;
+  int por = baking ? 0 : imin((int)imax(0, T.grain), need / 2);
+  if (T.food < need * 2) por = imin((int)imax(0, T.grain), imax(por, need * 2 - T.food));
+  T.grain -= por; T.food = imin(30000, T.food + por * 4 / 5); eat(T, FG_GRAIN, por);
+  if (T.food < need) {  // lean times: barley porridge too
+    int b = imin((int)imax(0, T.barley), need - T.food);
+    T.barley -= b; T.food += b * 4 / 5; eat(T, FG_GRAIN, b);
+  }
+  // ale with the meal: "liquid bread", a real part of the diet
+  int al = imin((int)imax(0, T.ale), need / 8 + (T.food < need ? need / 4 : 0));
+  T.ale -= al; T.food = imin(30000, T.food + al); eat(T, FG_GRAIN, al);
+  // the memory of meals fades; how many food groups make up a real share of the diet?
+  int total = 0;
+  for (int g = 0; g < FG_COUNT; g++) { T.eaten[g] = (uint16_t)(T.eaten[g] * 15 / 16); total += T.eaten[g]; }
+  int var = 0;
+  for (int g = 0; g < FG_COUNT; g++) var += T.eaten[g] >= 4 && T.eaten[g] * 10 >= total;
+  T.variety = (uint8_t)var;
+}
+
+// raw stores spoil (a granary keeps them); taverns pour; orchards ripen; the harvest is celebrated
+static int larderDaily(int k) {
+  Tribe& T = W.t[k];
+  int season = curSeason();
+  int granaries = countB(k, B_GRANARY);
+  int keep = granaries ? 3 : 1;  // a granary keeps things three times as long
+  if (T.grain > 30) T.grain -= T.grain / (90 * keep);
+  if (T.barley > 30) T.barley -= T.barley / (90 * keep);
+  if (T.veg > 10) T.veg -= T.veg / ((season == WINTER ? 40 : 25) * keep);
+  if (T.fruit > 10) T.fruit -= T.fruit / ((season == WINTER ? 30 : 15) * keep);
+  // orchards grow up over a year, then bear apples every autumn
+  for (int i = 0; i < MAX_BUILDINGS; i++) {
+    Building& b = W.b[i];
+    if (b.tribe != k || b.type != B_ORCHARD || b.progress < 100) continue;
+    if (b.age < 255) b.age++;
+    if (season == AUTUMN && dayOfSeason() == 1 && b.age >= DAYS_PER_YEAR) b.pad = 24 + T.era * 4;
+    if (season == WINTER) b.pad = 0;  // the windfalls rot
+  }
+  // the tavern: an evening's drinking cheers the town (and loosens tongues and fists)
+  int cheer = 0;
+  if (countB(k, B_TAVERN) && jobCount(k, J_INNKEEPER)) {
+    int want = T.pop / 10 + 1 + (T.festival ? T.pop / 8 : 0);
+    int a = imin((int)imax(0, T.ale), want), w = imin((int)imax(0, T.wine), want - a);
+    T.ale -= a; T.wine -= w;
+    if (a + w >= want) cheer = 6 + (w ? 2 : 0);
+    else if (a + w) cheer = 3;
+    eat(T, FG_GRAIN, a / 2);
+  }
+  // the harvest festival, once a year when the fields are in
+  int yr = curYear() & 255;
+  if (season == AUTUMN && dayOfSeason() == DAYS_PER_SEASON * 2 / 3 && T.farms >= 6 && T.harvestYear != yr) {
+    T.harvestYear = (uint8_t)yr;
+    T.festival = 1;
+    chronicle(k, T.cx, T.cy, "%s celebrates the harvest", T.name);
+    if (T.ale + T.wine >= T.pop / 4) { cheer += 6; T.ale = imax(0, T.ale - T.pop / 6); }
+  }
+  return cheer;
 }
 
 // =====================================================================================  hardships
@@ -2959,7 +3238,8 @@ static void filthCrimeDaily(int k) {
   }
   T.soldiers = (uint8_t)imin(255, soldiers);
   int c = (T.pop - 24) + (60 - (int)T.happiness) / 3 + thieves * 2 - soldiers * 3 - guards * 5 -
-          (hasTech(T, TC_LAW) ? 15 : 0) - (tribeHas(k, B_TEMPLE) ? 4 : 0) + (T.trait == TR_HOTHEAD ? 5 : 0) + T.corruption / 5;
+          (hasTech(T, TC_LAW) ? 15 : 0) - (tribeHas(k, B_TEMPLE) ? 4 : 0) + (T.trait == TR_HOTHEAD ? 5 : 0) + T.corruption / 5 +
+          (tribeHas(k, B_TAVERN) ? 4 : 0);
   int was = T.crime;
   T.crime = (uint8_t)iclamp(c, 0, 100);
   if (was < 50 && T.crime >= 50) chronicle(k, T.cx, T.cy, "Crime grips the streets of %s", T.name);
@@ -3217,6 +3497,7 @@ static int deterrence(int p) {
   int arms = P.soldiers + jobCount(p, J_GUARD);
   int d = arms * 3 + countB(p, B_TOWER) * 4 + (hasTech(P, TC_FORTIFY) ? 8 : 0);
   if (P.infamy < 25 && arms) d += (25 - P.infamy) / 2;
+  if (countB(p, B_TAVERN)) d -= 2;  // full cellars and loose talk
   return d - P.infamy / 5;
 }
 static int gangPower(int k) {
@@ -3935,7 +4216,7 @@ static void banditTick(int k) {
     int raiders = 0;
     for (int b = 0; b < MAX_VILLAGERS; b++) raiders += W.v[b].alive && W.v[b].tribe == k && W.v[b].job == J_BANDIT;
     if (guards && raiders < guards * 2 + 2) continue;
-    int s = (transport ? 60 : t.carryAmt) + (highStatus(t) ? 20 : 0) + 30 - d - guards * 15;
+    int s = (transport ? 60 : t.carryAmt * goodValue(t.carry)) + (highStatus(t) ? 20 : 0) + 30 - d - guards * 15;
     if (s > bs) { bs = s; best = i; }
   }
   int sent = 0, want = 3;
@@ -4209,7 +4490,7 @@ static void tribeDaily(int k) {
     if (season == WINTER) div *= 2;
     if (hasTech(T, TC_PRESERVATION)) div *= 2;
     if (T.food > 20) T.food -= T.food / div;
-    int cap = T.pop * 25 + 60;
+    int cap = T.pop * (25 + countB(k, B_GRANARY) * 10) + 60;  // granaries hold more
     if (T.food > cap) T.food -= (T.food - cap) / 5;
   }
 
@@ -4277,8 +4558,12 @@ static void tribeDaily(int k) {
   firesDaily(k);
   winterDaily(k);
   feudalDaily(k);
+  int cheer = larderDaily(k);
   if (T.threat < 255) T.threat++;
-  int h = 55;
+  int h = 55 + cheer;
+  // a varied table makes for contented people; bread and water alone, not so much
+  if (T.variety >= 4) h += 4;
+  else if (T.variety <= 2 && T.pop >= 6) h -= 5;
   h -= T.filth / 8 + T.crime / 6;
   if (T.cold) h -= 10;
   if (W.crown == k + 1) h += 8;
@@ -4396,7 +4681,8 @@ static void villagersDaily() {
       v.health = v.health > dmg ? v.health - dmg : 0;
       // surgeons pull most of the gravely ill through, but a crowded, filthy city overwhelms them
       if (hospital && v.health < 15 && chance(800 - T.filth * 5 - T.outbreak * 20)) v.health = 15;
-      int rec = 250 + T.era * 50 + (clinic ? 100 : 0) + (hospital ? 150 : 0) + (hasPers(v, PT_OPTIMIST) ? 100 : 0) -
+      int rec = 250 + T.era * 50 + (clinic ? 100 : 0) + (hospital ? 150 : 0) + (hasPers(v, PT_OPTIMIST) ? 100 : 0) +
+                (T.variety >= 4 ? 100 : (T.variety <= 2 ? -100 : 0)) -
                 (hasPers(v, PT_PESSIMIST) ? 50 : 0) - T.filth * 4;  // fevers linger in filthy streets
       if (v.sickDays >= 2 && chance(rec)) {
         v.flags &= ~VF_SICK; v.flags |= VF_IMMUNE;
@@ -4416,6 +4702,8 @@ static void villagersDaily() {
       if (hasPers(v, PT_HARDY)) p = p * 2 / 3;
       if (hasPers(v, PT_SICKLY)) p = p * 3 / 2;
       if (hasTech(T, TC_ALCHEMY)) p = p * 3 / 4;  // elixirs of long life (some of them even work)
+      if (T.variety >= 4) p = p * 3 / 4;          // a varied table: a longer life
+      else if (T.variety <= 2) p = p * 5 / 4;     // porridge every day: a shorter one
       if (rndi(1000 * SEASON_SCALE) < p) { killVillager(i, "old age"); continue; }  // (per year, as before)
     }
     // house assignment check (a prisoner's "home" is the jail, a captive's the bandit camp)
@@ -4446,14 +4734,17 @@ static void villagersDaily() {
 
 static void countFarms() {
   for (int k = 0; k < MAX_TRIBES; k++) { W.t[k].farms = 0; W.t[k].roads = 0; }
+  memset(cropCount, 0, sizeof(cropCount));
   for (int i = 0; i < MAP_N; i++) {
     Tile& t = W.tiles[i];
     uint8_t o = t.meta & 7;
-    if ((t.t & TF_MASK) == T_FARM) {
+    t.t &= ~TF_RESERVED;
+    if ((t.t & TF_MASK) == T_FARM) {  // (a field keeps its crop and soil where grass keeps path wear)
       if (o && W.t[o - 1].farms < 255) W.t[o - 1].farms++;
+      if (o && t.res && cropCount[o - 1][cropOf(t)] < 255) cropCount[o - 1][cropOf(t)]++;
+      continue;
     }
     if ((t.t & TF_ROAD) && o && W.t[o - 1].roads < 255) W.t[o - 1].roads++;
-    t.t &= ~TF_RESERVED;
     // path wear slowly fades
     uint8_t w = t.meta >> 3;
     if (w && rndi(3) == 0) t.meta = (t.meta & 7) | ((w - 1) << 3);
@@ -4628,7 +4919,11 @@ static void dailyUpdate() {
   bool seasonStart = curDay() % DAYS_PER_SEASON == 0;
   if (seasonStart && season == WINTER) {
     for (int i = 0; i < MAP_N; i++)
-      if ((W.tiles[i].t & TF_MASK) == T_FARM) W.tiles[i].res = 0;  // fields lie fallow
+      if ((W.tiles[i].t & TF_MASK) == T_FARM) {  // fields lie fallow, and resting does the soil good
+        Tile& f = W.tiles[i];
+        f.res = 0;
+        if (chance(300)) setSoil(f, soilOf(f) + 1);
+      }
     W.bitter = chance(stormYear() ? 400 : 250);
     if (W.bitter) chronicle(-1, MAP_W / 2, MAP_H / 2, "A bitter winter grips the island");
   }
@@ -4663,6 +4958,7 @@ static void dailyUpdate() {
 
   tribeCounts();
   countFarms();
+  for (int k = 0; k < MAX_TRIBES; k++) if (W.t[k].alive && W.t[k].settled) kitchenDaily(k);  // cook before the meal
   villagersDaily();
   custodyDaily();
   tribeCounts();
@@ -4750,6 +5046,7 @@ static void scanTiles() {
         if (t.res >= 1 && t.res < CROP_RIPE) {
           // about a week from seed to harvest in spring and summer, twice that in autumn
           int g = season == SPRING || season == SUMMER ? 1 : (season == AUTUMN && pass2 ? 1 : 0);
+          if (cropOf(t) == CR_HOPS && !pass2) g = 0;  // hops climb slowly and come in late
           if (W.droughtDays && pass2) {
             uint8_t o = t.meta & 7;  // weather lore lets astronomers ration water through droughts
             if (!(o && hasTech(W.t[o - 1], TC_ASTRONOMY))) g = 0;
@@ -4765,7 +5062,7 @@ static void scanTiles() {
             }
           }
         }
-        if (!(t.meta & 7) && rndi(600) == 0) { setTerr(x, y, T_GRASS); t.res = 100; }
+        if (!(t.meta & 7) && rndi(600) == 0) { setTerr(x, y, T_GRASS); t.res = 100; t.meta &= 7; }
         break;
       case T_FIRE:
         if (W.rainTicks && rndi(4) == 0) t.res = 0;
@@ -4789,7 +5086,7 @@ static void scanTiles() {
         break;
       case T_ASH:
         if (t.res < 250) t.res += 2;
-        else { setTerr(x, y, T_GRASS); t.res = rndi(256); }
+        else { setTerr(x, y, T_GRASS); t.res = rndi(256); t.meta &= 7; }
         break;
       case T_WATER:
         if (t.res < 250) t.res++;

@@ -48,7 +48,8 @@ const char* jobName(uint8_t job) {
   static const char* const n[J_COUNT] = {"Idler", "Farmer", "Woodcutter", "Miner", "Builder", "Fisher",
                                          "Hunter", "Gatherer", "Trader", "Elder", "Child",
                                          "Doctor", "Surgeon", "Teacher", "Priest", "Herder", "Smith",
-                                         "Soldier", "Scholar", "Guard", "Jailor", "Bandit"};
+                                         "Soldier", "Scholar", "Guard", "Jailor", "Bandit", "Miller", "Baker", "Brewer",
+                                         "Innkeeper"};
   return job < J_COUNT ? n[job] : "?";
 }
 const char* eraName(uint8_t era) {
@@ -63,8 +64,14 @@ const char* buildingName(uint8_t type) {
   static const char* const n[B_COUNT] = {"-", "Hall", "Tent", "Hut", "House", "Storehouse", "Well",
                                          "Workshop", "Market", "Temple", "Tower", "Clinic", "Hospital",
                                          "School", "Pasture", "Dock", "Ruins", "Barracks", "Library", "Bathhouse",
-                                         "Jail", "Dungeon", "Guardhouse", "Hideout"};
+                                         "Jail", "Dungeon", "Guardhouse", "Hideout", "Granary", "Windmill", "Bakery",
+                                         "Brewery", "Winery", "Tavern", "Orchard"};
   return type < B_COUNT ? n[type] : "?";
+}
+
+const char* cropName(int c) {
+  static const char* const n[CR_COUNT] = {"fallow", "wheat", "barley", "hops", "turnips", "carrots", "cabbage", "beets"};
+  return c >= 0 && c < CR_COUNT ? n[c] : "?";
 }
 
 const char* fieldName(int f) {
@@ -142,8 +149,9 @@ void villagerActivity(const Villager& v, char* out, int n) {
     case S_SLEEP: snprintf(out, n, (v.flags & VF_SICK) ? "Sleeping fitfully" : "Sleeping"); return;
     case S_GOHOME: snprintf(out, n, "Heading home"); return;
     case S_DELIVER: {
-      static const char* const r[] = {"", "food", "wood", "stone", "fish", "pelts"};
-      snprintf(out, n, "Hauling %d %s", v.carryAmt, r[v.carry < 6 ? v.carry : 0]);
+      static const char* const r[R_COUNT] = {"", "food", "wood", "stone", "fish", "pelts", "grain", "vegetables", "apples",
+                                             "ale", "wine", "barley", "hops"};
+      snprintf(out, n, "Hauling %d %s", v.carryAmt, r[v.carry < R_COUNT ? v.carry : 0]);
       return;
     }
     case S_TRADE_GO: snprintf(out, n, "Off to trade at %s", partner); return;
@@ -171,6 +179,7 @@ void villagerActivity(const Villager& v, char* out, int n) {
       else if (v.task == 98) snprintf(out, n, "Nursing a black eye");
       else if (v.task == TASK_PATROL) snprintf(out, n, v.job == J_GUARD ? "Walking the beat" : "Keeping watch");
       else if (v.task == 93) snprintf(out, n, "Lurking in the woods");
+      else if (v.task == 91) snprintf(out, n, "Drinking at the tavern");
       else if (v.task == 92) snprintf(out, n, "Guarding the loot");
       else if (v.task == 96) snprintf(out, n, "Sheltering from the storm");
       else if (v.task == 95) snprintf(out, n, "Licking wolf bites");
@@ -192,6 +201,7 @@ void villagerActivity(const Villager& v, char* out, int n) {
       else if (v.task == 2) snprintf(out, n, going ? "Off to sow seeds" : "Sowing seeds");
       else if (v.task == 3) snprintf(out, n, going ? "Off to till a field" : "Tilling new field");
       else if (v.task == TASK_BLIGHT) snprintf(out, n, going ? "Off to the blighted field" : "Burning blighted crops");
+      else if (v.task == 5) snprintf(out, n, going ? "Off to the orchard" : "Picking apples");
       else snprintf(out, n, "Tending the fields");
       return;
     case J_WOOD: snprintf(out, n, going ? "Looking for trees" : "Chopping a tree"); return;
@@ -210,6 +220,10 @@ void villagerActivity(const Villager& v, char* out, int n) {
     case J_GUARD: snprintf(out, n, going ? "Off to the guardhouse" : "Keeping the peace"); return;
     case J_JAILOR: snprintf(out, n, going ? "Off to the jail" : "Rattling the keys"); return;
     case J_BANDIT: snprintf(out, n, "Sharpening a knife"); return;
+    case J_MILLER: snprintf(out, n, going ? "Off to the windmill" : "Grinding flour"); return;
+    case J_BAKER: snprintf(out, n, going ? "Off to the bakery" : "Baking bread"); return;
+    case J_BREWER: snprintf(out, n, going ? "Off to the brewhouse" : (v.task == 1 ? "Pressing apples" : "Brewing ale")); return;
+    case J_INNKEEPER: snprintf(out, n, going ? "Off to the tavern" : "Pouring ale"); return;
     case J_GATHER:
       if (v.task == 7) snprintf(out, n, going ? "Walking to the shore" : "Fishing");
       else snprintf(out, n, going ? "Looking for berries" : "Picking berries");

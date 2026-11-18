@@ -142,6 +142,42 @@ static bool migrateV7(File& f) {
   return true;
 }
 
+// ---- v9 -> v10: tribes gained the larder (grain, vegetables, fruit, barley, hops, flour, ale, wine) and a diet.
+// The new fields sit just before the name, so this streams like the v7 migration.
+static bool migrateV9(File& f) {
+  // in v9 the name came straight after infamy (no padding); in v10 the int16 larder (after a pad byte) sits between
+  const size_t prefix = offsetof(Tribe, infamy) + 1;
+  const size_t tribe9 = (prefix + 14 + alignof(Tribe) - 1) / alignof(Tribe) * alignof(Tribe);
+  const size_t pre = offsetof(World, t), post = sizeof(World) - offsetof(World, chron);
+  if ((size_t)f.size() != pre + tribe9 * MAX_TRIBES + post) {
+    Serial.printf("v9 save size %u unexpected\n", (unsigned)f.size());
+    return false;
+  }
+  f.seek(0);
+  if (f.read((uint8_t*)&W, pre) != pre) return false;
+  for (int k = 0; k < MAX_TRIBES; k++) {
+    uint8_t buf[sizeof(Tribe) + 8];
+    if (f.read(buf, tribe9) != tribe9) return false;
+    Tribe& d = W.t[k];
+    memset(&d, 0, sizeof(d));
+    memcpy(&d, buf, prefix);
+    memcpy(d.name, buf + prefix, sizeof(d.name));
+  }
+  if (f.read((uint8_t*)&W + offsetof(World, chron), post) != post) return false;
+  Serial.println("migrated save v9 -> v10");
+  return true;
+}
+// fields from before crops existed: call them wheat on good soil
+static void initFields() {
+  for (int i = 0; i < MAP_N; i++) {
+    Tile& t = W.tiles[i];
+    if ((t.t & TF_MASK) != T_FARM) continue;
+    t.t &= ~(TF_PINE | TF_BUSH | TF_ROAD);
+    setCrop(t, CR_WHEAT);
+    setSoil(t, 2);
+  }
+}
+
 // ---- v8 -> v9: seasons went from 4 to 12 days. Dates and ages are counted in days, so they're stretched to keep
 // everyone the same age and the island on the same date (Y28 Spring day 4 stays Y28 Spring day 4).
 static uint32_t newDay(uint32_t d) {  // old 16-day year -> new 48-day year
@@ -164,14 +200,11 @@ bool loadWorld() {
   if (!f) return false;
   uint32_t hdr[2];
   f.read((uint8_t*)hdr, sizeof(hdr));
-  if (hdr[0] == WORLD_MAGIC && (hdr[1] == 6 || hdr[1] == 7 || hdr[1] == 8)) {
+  if (hdr[0] == WORLD_MAGIC && hdr[1] >= 6 && hdr[1] <= 9) {
     bool ok;
     if (hdr[1] == 6) ok = migrateV6(f);
     else if (hdr[1] == 7) ok = migrateV7(f);
-    else {  // v8 has today's layout, only the old calendar
-      ok = (size_t)f.size() == sizeof(W);
-      if (ok) { f.seek(0); ok = f.read((uint8_t*)&W, sizeof(W)) == sizeof(W); }
-    }
+    else ok = migrateV9(f);  // v8 and v9 share a layout (v8 just has the old calendar)
     f.close();
     if (!ok) {  // never lose an island: keep the old save aside before a new one is made
       LittleFS.remove("/world.bak");
@@ -179,7 +212,8 @@ bool loadWorld() {
       Serial.println("migration failed; old save kept as /world.bak");
       return false;
     }
-    rescaleCalendar();
+    if (hdr[1] <= 8) rescaleCalendar();
+    initFields();
     W.version = WORLD_VERSION;
     return true;
   }

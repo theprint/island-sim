@@ -55,13 +55,24 @@ struct Tile {
   uint8_t t;     // terrain | flags
   uint8_t res;   // resource / growth / timer
   uint8_t bld;   // building index + 1
-  uint8_t meta;  // bits 0-2 owner (tribe+1), bits 3-7 path wear
+  uint8_t meta;  // bits 0-2 owner (tribe+1), bits 3-7 path wear (on farm fields: bits 3-5 crop, 6-7 soil)
 };
+
+// ---- fields: what grows there and how good the soil is (packed into meta, where grass keeps its path wear)
+enum Crop { CR_FALLOW, CR_WHEAT, CR_BARLEY, CR_HOPS, CR_TURNIP, CR_CARROT, CR_CABBAGE, CR_BEET, CR_COUNT };
+inline uint8_t cropOf(const Tile& t) { return (t.meta >> 3) & 7; }
+inline uint8_t soilOf(const Tile& t) { return t.meta >> 6; }   // 0 exhausted .. 3 rich
+inline void setCrop(Tile& t, int c) { t.meta = (uint8_t)((t.meta & ~0x38) | ((c & 7) << 3)); }
+inline void setSoil(Tile& t, int s) { t.meta = (uint8_t)((t.meta & 0x3F) | ((s < 0 ? 0 : (s > 3 ? 3 : s)) << 6)); }
+const char* cropName(int c);
+// food groups for a varied diet
+enum FoodGroup { FG_GRAIN, FG_VEG, FG_FRUIT, FG_MEAT, FG_FISH, FG_COUNT };
 
 // ---------------------------------------------------------------- buildings
 enum BType : uint8_t { B_NONE, B_CENTER, B_TENT, B_HUT, B_HOUSE, B_STORE, B_WELL, B_WORKSHOP, B_MARKET, B_TEMPLE, B_TOWER,
                        B_CLINIC, B_HOSPITAL, B_SCHOOL, B_PASTURE, B_DOCK, B_RUIN, B_BARRACKS, B_LIBRARY, B_BATHHOUSE,
-                       B_JAIL, B_DUNGEON, B_GUARDHOUSE, B_HIDEOUT, B_COUNT };
+                       B_JAIL, B_DUNGEON, B_GUARDHOUSE, B_HIDEOUT,
+                       B_GRANARY, B_WINDMILL, B_BAKERY, B_BREWERY, B_WINERY, B_TAVERN, B_ORCHARD, B_COUNT };
 #define JAIL_CELLS 6
 #define DUNGEON_CELLS 20
 struct Building {
@@ -71,7 +82,7 @@ struct Building {
   uint8_t ntype;     // upgrade target (B_NONE if not upgrading)
   uint8_t age;       // days as ruin
   uint8_t fire;      // 0 or burning intensity 1..12
-  uint8_t pad;
+  uint8_t pad;       // orchards: apples left on the trees this autumn
 };
 inline bool isStoneB(uint8_t t) {
   return t == B_CENTER || t == B_HOUSE || t == B_WELL || t == B_TEMPLE || t == B_TOWER || t == B_HOSPITAL ||
@@ -81,7 +92,7 @@ inline bool isStoneB(uint8_t t) {
 // ---------------------------------------------------------------- villagers
 enum Job : uint8_t { J_NONE, J_FARMER, J_WOOD, J_MINER, J_BUILDER, J_FISHER, J_HUNTER, J_GATHER, J_TRADER, J_ELDER, J_CHILD,
                      J_DOCTOR, J_SURGEON, J_TEACHER, J_PRIEST, J_HERDER, J_SMITH, J_SOLDIER, J_SCHOLAR,
-                     J_GUARD, J_JAILOR, J_BANDIT, J_COUNT };
+                     J_GUARD, J_JAILOR, J_BANDIT, J_MILLER, J_BAKER, J_BREWER, J_INNKEEPER, J_COUNT };
 enum VState : uint8_t { S_IDLE, S_TOWORK, S_WORK, S_DELIVER, S_GOHOME, S_SLEEP, S_WANDER, S_TRADE_GO, S_TRADE_BACK,
                         S_MIGRATE, S_RAID_GO, S_RAID_BACK, S_FESTIVAL, S_SCHOOL,
                         S_JAILED,   // in a cell or held captive (hidden; home = the jail / hideout)
@@ -90,7 +101,8 @@ enum VState : uint8_t { S_IDLE, S_TOWORK, S_WORK, S_DELIVER, S_GOHOME, S_SLEEP, 
                         S_ESCORT,   // guarding a traveller (aux = villager)
                         S_COUNT };
 #define EDU_EDUCATED 40   // edu points a child needs to grow up "educated"
-enum Res : uint8_t { R_NONE, R_FOOD, R_WOOD, R_STONE, R_FISH, R_PELT };
+enum Res : uint8_t { R_NONE, R_FOOD, R_WOOD, R_STONE, R_FISH, R_PELT, R_GRAIN, R_VEG, R_FRUIT, R_ALE, R_WINE, R_BARLEY,
+                     R_HOPS, R_COUNT };
 // villager task codes shared by the sim and the activity text
 #define TASK_FIRE 20     // fighting a fire (aux = building)
 #define TASK_REPAIR 10   // mending a building (aux = building)
@@ -156,7 +168,7 @@ struct Animal { uint8_t alive, type, x, y, nx, ny, sub, timer, flip, home; };
 enum Tech { TC_STONEWORK, TC_HERBALISM, TC_HUSBANDRY, TC_WRITING, TC_MASONRY, TC_IRRIGATION, TC_BOATS, TC_THEOLOGY,
             TC_CURRENCY, TC_SMITHING, TC_MEDICINE, TC_ROADS, TC_ASTRONOMY, TC_ENGINEERING,
             TC_PRESERVATION, TC_TANNING, TC_ROTATION, TC_MYSTICISM, TC_ALCHEMY, TC_OCCULT, TC_WEAPONRY, TC_TACTICS,
-            TC_FORTIFY, TC_SANITATION, TC_LAW, TC_COUNT };
+            TC_FORTIFY, TC_SANITATION, TC_LAW, TC_MILLING, TC_BREWING, TC_COUNT };
 // fields of study: scholars favour one, according to their personality
 enum Field { FL_FOOD, FL_CRAFT, FL_LORE, FL_WAR, FL_COUNT };
 struct TechInfo { const char* name; uint16_t cost; uint32_t prereq; uint8_t field; const char* unlocks; };
@@ -209,6 +221,11 @@ struct Tribe {
   uint8_t prisoners;      // in our cells (recounted daily)
   uint8_t cells;          // capacity of our jail / dungeon
   uint8_t infamy;         // 0..100 slow-moving reputation for crime and corruption (mostly a city's curse)
+  // ---- land & harvest: raw stores feed the kitchen (T.food) each day; drinks are made from them
+  int16_t grain, veg, fruit, barley, hops, flour, ale, wine;
+  uint16_t eaten[FG_COUNT];  // what the town has been eating lately, by food group (fades daily)
+  uint8_t variety;           // food groups making up a real share of the diet (0..5)
+  uint8_t harvestYear;       // low byte of the year the harvest festival was last held
   char name[14];
 };
 inline bool hasTech(const Tribe& T, int t) { return (T.techs >> t) & 1; }
@@ -219,7 +236,7 @@ struct Chron { uint16_t day; uint8_t tribe; uint8_t x, y; char text[43]; };
 struct Settings { uint8_t speed, zoom, sound, bright, tour, pad[3]; };
 
 #define WORLD_MAGIC 0x4D575244u
-#define WORLD_VERSION 9u
+#define WORLD_VERSION 10u
 #define FAITH_MAX 20
 
 struct World {

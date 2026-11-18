@@ -626,6 +626,13 @@ static void drawTribeDetail(Canvas& c) {
   snprintf(b, sizeof(b), "Food %d Wood %d Stone %d Pelts %d Happy %d%%", T.food, T.wood, T.stone, T.pelts, T.happiness);
   cvText(c, 14, y, b, C_DIM);
   y += 10;
+  if (!T.outlaw) {  // the larder and the diet
+    snprintf(b, sizeof(b), "Grain %d Veg %d Apples %d Ale %d Wine %d", T.grain, T.veg, T.fruit, T.ale, T.wine);
+    int lx = cvText(c, 14, y, b, C_DIM);
+    snprintf(b, sizeof(b), " Diet %d/5", T.variety);
+    cvText(c, lx, y, b, T.variety >= 4 ? RGB565(120, 220, 120) : (T.variety <= 2 ? RGB565(240, 110, 100) : C_ACCENT));
+    y += 10;
+  }
   {
     // the hard parts of town life
     int x = cvText(c, 14, y, "Filth", C_DIM);

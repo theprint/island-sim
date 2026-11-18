@@ -218,13 +218,32 @@ static const char* const A_HIDEOUT[] = {"..t.....", ".tTt....", "tTTTt...", "tTk
 static const char* const A_BEAR0[] = {".....BB", ".bbbbbk", "bbbbbbb", "bbbbbb.", ".B..B.."};
 static const char* const A_BEAR1[] = {".....BB", ".bbbbbk", "bbbbbbb", "bbbbbb.", "B....B."};
 static const char* const A_WAGON[] = {".yYyYy.", "bbbbbbb", ".k...k."};
+// crops when ripe (wheat uses A_RIPE)
+static const char* const A_BARLEY[] = {"S.yS.yS.", ".y..y..y", ".C..C..C", "yS.yS.yS", "y..y..y.", "C..C..C.", ".Sy.Sy.S", "..y..y.."};
+static const char* const A_HOPS[] = {"b..b..b.", "Ce.Ce.Ce", "b..b..b.", "eC.eC.eC", "b..b..b.", "Ce.Ce.Ce", "b..b..b.", "b..b..b."};
+static const char* const A_TURNIP[] = {".C..C..C", "C.C.C.C.", ".w+.w+.w", "........", ".C..C..C", "C.C.C.C.", "w+.w+.w+", "........"};
+static const char* const A_CARROT[] = {"C.C.C.C.", ".C.C.C.C", ".o..o..o", "........", "C.C.C.C.", ".C.C.C.C", "o..o..o.", "........"};
+static const char* const A_CABBAGE[] = {".eE..eE.", "eEEe.EEe", ".EE..EE.", "........", "eE..eE..", "EEe.EEe.", "EE..EE..", "........"};
+static const char* const A_BEET[] = {".E..E..E", "E.E.E.E.", ".+r.+r.+", "........", ".E..E..E", "E.E.E.E.", "+r.+r.+r", "........"};
+// food buildings
+static const char* const A_GRANARY[] = {"...yy...", "..yyyy..", ".yyYyyy.", "yyyyyyyy", "bbbbbbbb", "bBbbbbBb", "bBbBBbBb",
+                                        "bbbBBbbb", "BBBBBBBB"};
+static const char* const A_MILL[] = {"..cc..", ".cccc.", ".cBcc.", ".cccc.", "cccccc", "cBccBc", "cccccc", "cckkcc", "cckkcc"};
+static const char* const A_BAKERY[] = {"......G.", "..TTTTG.", ".TTTTTTG", "TTTTTTTT", "tttttttt", ".cYcccc.", ".cYckkc.", ".ccckkc."};
+static const char* const A_BREWERY[] = {"..TTTT..", ".TTTTTT.", "TTTTTTTT", "tttttttt", ".bbbbbb.", ".bYbbkk.", "BbBbbkk.", "BBB....."};
+static const char* const A_WINERY[] = {"..TTTT..", ".TTTTTT.", "TTTTTTTT", "tttttttt", ".cccccc.", ".c+cckk.", "B+Bcckk.", "BBB....."};
+static const char* const A_TAVERN[] = {"...TT...", "..TTTT..", ".TTTTTT.", "TTTTTTTT", "tttttttt", "clcclccY", "cccccccY",
+                                       "clckkclc", "ccckkccc"};
+static const char* const A_ORCHARD[] = {".ee..ee.", "eeEeeeEe", "eEEeEEEe", ".EE..EE.", "..q...q.", "..q...q.", "........", "........"};
 
 enum { S_TENT, S_HUT, S_HOUSE, S_STORE, S_WELL, S_WORKSHOP, S_MARKET, S_TEMPLE, S_TOWER, S_RUIN, S_SCAFF, S_FOUND,
        S_CAMP, S_LONG, S_HALL, S_KEEP, S_CASTLE, S_TREE, S_PINE, S_SAPLING, S_PSAP, S_STUMP, S_BUSH, S_FIRE,
        S_SPROUT, S_GROW, S_RIPE, S_BLIGHTS, S_DEER0, S_DEER1, S_BOAR0, S_BOAR1,
        S_CLINIC, S_HOSPITAL, S_SCHOOLB, S_PASTURE, S_DOCK, S_BOAT, S_SHEEP0, S_SHEEP1,
        S_WOLF0, S_WOLF1, S_BARRACKS, S_LIBRARY, S_BATH, S_FLAME,
-       S_JAIL, S_DUNGEON, S_GUARDH, S_HIDEOUT, S_BEAR0, S_BEAR1, S_WAGON, S_NUM };
+       S_JAIL, S_DUNGEON, S_GUARDH, S_HIDEOUT, S_BEAR0, S_BEAR1, S_WAGON,
+       S_BARLEY, S_HOPS, S_TURNIP, S_CARROT, S_CABBAGE, S_BEET,
+       S_GRANARY, S_MILL, S_BAKERY, S_BREWERY, S_WINERY, S_TAVERN, S_ORCHARD, S_NUM };
 static Spr spr[S_NUM];
 
 // ground tiles (8x8 index arrays)
@@ -331,6 +350,10 @@ void renderInit() {
   spr[S_BARRACKS] = MK(A_BARRACKS); spr[S_LIBRARY] = MK(A_LIBRARY); spr[S_BATH] = MK(A_BATH); spr[S_FLAME] = MK(A_FLAME);
   spr[S_JAIL] = MK(A_JAIL); spr[S_DUNGEON] = MK(A_DUNGEON); spr[S_GUARDH] = MK(A_GUARDH); spr[S_HIDEOUT] = MK(A_HIDEOUT);
   spr[S_BEAR0] = MK(A_BEAR0); spr[S_BEAR1] = MK(A_BEAR1); spr[S_WAGON] = MK(A_WAGON);
+  spr[S_BARLEY] = MK(A_BARLEY); spr[S_HOPS] = MK(A_HOPS); spr[S_TURNIP] = MK(A_TURNIP); spr[S_CARROT] = MK(A_CARROT);
+  spr[S_CABBAGE] = MK(A_CABBAGE); spr[S_BEET] = MK(A_BEET);
+  spr[S_GRANARY] = MK(A_GRANARY); spr[S_MILL] = MK(A_MILL); spr[S_BAKERY] = MK(A_BAKERY); spr[S_BREWERY] = MK(A_BREWERY);
+  spr[S_WINERY] = MK(A_WINERY); spr[S_TAVERN] = MK(A_TAVERN); spr[S_ORCHARD] = MK(A_ORCHARD);
   genGround();
   buildPalettes();
 }
@@ -507,8 +530,14 @@ static void drawGround(Canvas& c, int tx0, int ty0, int tx1, int ty1) {
       const Tile& t = tileAt(tx, ty);
       uint8_t tt = t.t & TF_MASK;
       if (tt == T_FARM) {
+        if (soilOf(t) == 0) {  // worn-out soil: dry and cracked
+          uint16_t dry = p[P_SANDD];
+          wpix(c, tx * TILE + 1 + (h & 3), ty * TILE + 2, dry); wpix(c, tx * TILE + 5, ty * TILE + 5 + ((h >> 3) & 1), dry);
+          wpix(c, tx * TILE + 2 + ((h >> 5) & 3), ty * TILE + 6, dry);
+        }
+        static const uint8_t ripe[CR_COUNT] = {S_RIPE, S_RIPE, S_BARLEY, S_HOPS, S_TURNIP, S_CARROT, S_CABBAGE, S_BEET};
         if (t.res == CROP_BLIGHT) blitOnTile(c, spr[S_BLIGHTS], tx, ty, p);
-        else if (t.res >= CROP_RIPE) blitOnTile(c, spr[S_RIPE], tx, ty, p);
+        else if (t.res >= CROP_RIPE) blitOnTile(c, spr[ripe[cropOf(t)]], tx, ty, p);
         else if (t.res >= 90) blitOnTile(c, spr[S_GROW], tx, ty, p);
         else if (t.res >= 1) blitOnTile(c, spr[S_SPROUT], tx, ty, p);
       } else if (tt == T_WATER) {
@@ -634,6 +663,13 @@ static void drawBuilding(Canvas& c, const Building& b) {
     case B_DUNGEON: s = S_DUNGEON; break;
     case B_GUARDHOUSE: s = S_GUARDH; break;
     case B_HIDEOUT: s = S_HIDEOUT; break;
+    case B_GRANARY: s = S_GRANARY; break;
+    case B_WINDMILL: s = S_MILL; break;
+    case B_BAKERY: s = S_BAKERY; break;
+    case B_BREWERY: s = S_BREWERY; break;
+    case B_WINERY: s = S_WINERY; break;
+    case B_TAVERN: s = S_TAVERN; break;
+    case B_ORCHARD: s = S_ORCHARD; break;
     case B_DOCK: {
       s = S_DOCK;
       // a little boat moored on the first neighbouring water tile, bobbing gently
@@ -654,6 +690,28 @@ static void drawBuilding(Canvas& c, const Building& b) {
   if (building) blitOnTile(c, spr[S_SCAFF], b.x, b.y, p);  // upgrading
   const Spr& sp = spr[s];
   int x0 = b.x * TILE + (TILE - sp.w) / 2, y0 = b.y * TILE + TILE - sp.h;
+  if (type == B_WINDMILL && !building) {  // four sails turning in the wind
+    int hx = x0 + 3, hy = y0 + 1;
+    bool diag = (g_frame / (W.stormTicks ? 3 : 8)) & 1;
+    uint16_t sail = p[P_WHITE], spar = p[P_DBROWN];
+    for (int r = 1; r <= 4; r++) {
+      if (diag) { wpix(c, hx + r, hy - r, r > 1 ? sail : spar); wpix(c, hx - r, hy + r, r > 1 ? sail : spar);
+                  wpix(c, hx + r, hy + r, r > 1 ? sail : spar); wpix(c, hx - r, hy - r, r > 1 ? sail : spar); }
+      else { wpix(c, hx + r, hy, r > 1 ? sail : spar); wpix(c, hx - r, hy, r > 1 ? sail : spar);
+             wpix(c, hx, hy - r, r > 1 ? sail : spar); wpix(c, hx, hy + r, r > 1 ? sail : spar); }
+    }
+  }
+  if (type == B_ORCHARD && !building) {  // blossom in spring, red apples in autumn
+    int season = curSeason();
+    uint16_t dot = 0;
+    if (season == SPRING && b.age >= DAYS_PER_YEAR / 2) dot = p[P_WHITE];
+    else if (season == AUTUMN && b.pad) dot = p[P_RED];
+    if (dot) {
+      static const int8_t ax[6] = {1, 2, 5, 6, 3, 7}, ay[6] = {1, 2, 1, 2, 0, 1};
+      int n = season == AUTUMN ? imin(6, b.pad / 2 + 1) : 6;
+      for (int k = 0; k < n; k++) wpix(c, x0 + ax[k], y0 + ay[k], dot);
+    }
+  }
   if (b.hp < 55 && type != B_RUIN) {  // in poor repair: cracks and holes
     uint32_t h = hash32(b.x * 131 + b.y * 7);
     int n = b.hp < 25 ? 4 : 2;
@@ -796,7 +854,9 @@ static void drawVillagerAt(Canvas& c, const Villager& v, int wx, int wy, const u
   }
   // carried goods
   if (v.carryAmt && v.carry) {
-    uint8_t ci = v.carry == R_WOOD ? P_BROWN : (v.carry == R_STONE ? P_LGREY : (v.carry == R_FISH ? P_WATER : (v.carry == R_PELT ? P_GREY : P_WHEAT)));
+    static const uint8_t carryCol[R_COUNT] = {P_WHEAT, P_WHEAT, P_BROWN, P_LGREY, P_WATER, P_GREY, P_WHEAT, P_ORANGE, P_RED,
+                                              P_DBROWN, P_BERRY, P_STRAW, P_CROP};
+    uint8_t ci = carryCol[v.carry < R_COUNT ? v.carry : 0];
     int cx = wx + 3, cy = wy + (child ? 1 : -1) + bob;
     wpix(c, cx, cy, p[ci]); wpix(c, cx + 1, cy, p[ci]); wpix(c, cx, cy + 1, p[ci]); wpix(c, cx + 1, cy + 1, p[ci]);
   }
