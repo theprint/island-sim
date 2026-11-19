@@ -12,7 +12,8 @@ void applyBrightness(int level);
 void requestNewWorld();
 extern bool g_saveRequested;
 
-enum Screen { SC_WORLD, SC_MENU, SC_MAP, SC_TRIBES, SC_LOG, SC_GOD, SC_TRIBE };
+enum Screen { SC_WORLD, SC_MENU, SC_MAP, SC_TRIBES, SC_LOG, SC_GOD, SC_TRIBE, SC_HISTORY };
+static int histScroll = 0, histScroll0 = 0, milesTop = 0;  // History screen: milestone list scroll (rows)
 static int screen = SC_WORLD;
 static int detailTribe = 0;
 static int detailScroll = 0;  // tribe detail page scroll offset (px)
@@ -237,6 +238,7 @@ static void tribesTap(int x, int y);
 static void logTap(int x, int y);
 static void godTap(int x, int y);
 static void tribeDetailTap(int x, int y);
+static void historyTap(int x, int y);
 
 static void tap(int x, int y) {
   uint32_t now = millis();
@@ -255,6 +257,7 @@ static void tap(int x, int y) {
     case SC_LOG: logTap(x, y); return;
     case SC_GOD: godTap(x, y); return;
     case SC_TRIBE: tribeDetailTap(x, y); return;
+    case SC_HISTORY: historyTap(x, y); return;
     default: break;
   }
   // ---- world
@@ -304,7 +307,7 @@ void uiTouch(bool down, int x, int y) {
   if (down) lastInput = now;
   if (down && !tDown) {
     tDown = true; tDrag = false; tLong = false;
-    tsx = tlx = x; tsy = tly = y; tcx = g_camX; tcy = g_camY; tt0 = now; tScroll0 = detailScroll;
+    tsx = tlx = x; tsy = tly = y; tcx = g_camX; tcy = g_camY; tt0 = now; tScroll0 = detailScroll; histScroll0 = histScroll;
     if (touring) { touring = false; }
     return;
   }
@@ -312,6 +315,7 @@ void uiTouch(bool down, int x, int y) {
     tlx = x; tly = y;
     if (!tDrag && (iabs(x - tsx) > 10 || iabs(y - tsy) > 10)) tDrag = true;
     if (tDrag && screen == SC_TRIBE) detailScrollBy(tScroll0, y - tsy);  // scroll the tribe page
+    if (tDrag && screen == SC_HISTORY) histScroll = iclamp(histScroll0 - (y - tsy) / 10, 0, imax(0, W.mileCount - 4));
     if (tDrag && screen == SC_WORLD && tsy > HUD_H + 2) {
       g_follow = -1; camTX = camTY = -1;
       g_camX = tcx - (x - tsx) / (float)g_zoom;
@@ -343,7 +347,7 @@ static const char* menuLabel(int i, char* buf) {
     case 4: return "Follow someone";
     case 5: sprintf(buf, "Auto tour: %s", W.set.tour ? "On" : "Off"); return buf;
     case 6: sprintf(buf, "Speed: x%d", W.set.speed); return buf;
-    case 7: sprintf(buf, "Zoom: %dx", g_zoom); return buf;
+    case 7: return "History";  // (zoom: long-press the map)
     case 8: sprintf(buf, "Sound: %s", snd[W.set.sound % 5]); return buf;
     case 9: sprintf(buf, "Nature: %s", W.set.pad[0] ? "Off" : "On"); return buf;
     case 10: sprintf(buf, "Bright: %d%%", br[W.set.bright & 3]); return buf;
@@ -365,7 +369,7 @@ static void menuTap(int x, int y) {
     case 4: { int v = pickInteresting(); if (v >= 0) follow(v); screen = SC_WORLD; break; }
     case 5: W.set.tour ^= 1; break;
     case 6: { static const uint8_t sp[] = {1, 2, 4, 8, 16}; int k = 0; while (k < 5 && sp[k] != W.set.speed) k++; W.set.speed = sp[(k + 1) % 5]; break; }
-    case 7: setZoom(g_zoom == 2 ? 1 : 2, SCREEN_W / 2, HUD_H + VIEW_H / 2); break;
+    case 7: screen = SC_HISTORY; histScroll = 0; break;
     case 8: W.set.sound = (W.set.sound + 1) % 5; audioSetVolume(W.set.sound); sfx(SFX_TAP); break;
     case 9: W.set.pad[0] ^= 1; break;
     case 10: W.set.bright = (W.set.bright + 1) & 3; applyBrightness(W.set.bright); break;
@@ -813,6 +817,107 @@ static void logTap(int x, int y) {
   sfx(SFX_TAP);
 }
 
+// -------------------------------------------------------------------------- history
+static void uiLine(Canvas& c, int x0, int y0, int x1, int y1, uint16_t col) {
+  int dx = iabs(x1 - x0), dy = -iabs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, err = dx + dy;
+  for (int n = 0; n < 400; n++) {
+    cvPixel(c, x0, y0, col);
+    if (x0 == x1 && y0 == y1) break;
+    int e2 = 2 * err;
+    if (e2 >= dy) { err += dy; x0 += sx; }
+    if (e2 <= dx) { err += dx; y0 += sy; }
+  }
+}
+
+// each town's population over the last 40 years, and the island's milestones
+static void drawHistory(Canvas& c) {
+  char b[48];
+  const int gx0 = 22, gx1 = SCREEN_W - 6, gy0 = HUD_H + 16, gy1 = gy0 + 84;
+  int n = W.histCount;
+  cvText(c, 4, HUD_H + 3, "Population", C_ACCENT);
+  if (n) {
+    int s0 = (int)W.histSeason - (n - 1);
+    snprintf(b, sizeof(b), "Y%d - Y%d", imax(0, s0) / 4 + 1, W.histSeason / 4 + 1);
+    cvText(c, gx1 - textWidth(b), HUD_H + 3, b, C_DIM);
+  }
+  cvFill(c, gx0, gy0, gx1 - gx0, gy1 - gy0, RGB565(22, 26, 36));
+  int maxP = 20;
+  for (int i = 0; i < n; i++) {
+    const HistSample& s = W.hist[(W.histHead + HIST_N - n + i) % HIST_N];
+    for (int k = 0; k < MAX_TRIBES; k++) if (s.col[k] && s.pop[k] > maxP) maxP = s.pop[k];
+  }
+  maxP = (maxP + 19) / 20 * 20;
+  snprintf(b, sizeof(b), "%d", maxP);
+  cvText(c, gx0 - 2 - textWidth(b), gy0, b, C_DIM);
+  cvText(c, gx0 - 8, gy1 - 7, "0", C_DIM);
+  for (int q = 1; q < maxP / 20; q++) {  // a faint line every 20 souls
+    int y = gy1 - (gy1 - gy0) * q * 20 / maxP;
+    for (int x = gx0; x < gx1; x += 3) cvPixel(c, x, y, RGB565(44, 50, 64));
+  }
+  if (n < 2) {
+    cvText(c, gx0 + 8, gy0 + 36, "The story is just beginning...", C_DIM);
+  } else {
+    auto px = [&](int i) { return gx0 + (gx1 - gx0 - 1) * i / (n - 1); };
+    auto py = [&](int p) { return gy1 - 1 - (gy1 - gy0 - 2) * p / maxP; };
+    // years: a mark every 5 (labelled every 10 when the span is long)
+    for (int i = 0; i < n; i++) {
+      int s = (int)W.histSeason - (n - 1 - i);
+      if (s < 0 || s % 4) continue;
+      int y = s / 4 + 1;
+      if (y % 5) continue;
+      int x = px(i);
+      for (int yy = gy0; yy < gy1; yy += 2) cvPixel(c, x, yy, RGB565(52, 58, 74));
+      if (n <= 100 || y % 10 == 0) {
+        snprintf(b, sizeof(b), "Y%d", y);
+        cvText(c, imin(gx1 - textWidth(b), imax(gx0, x - textWidth(b) / 2)), gy1 + 2, b, C_DIM);
+      }
+    }
+    // one line per town (a slot reused by a new town starts a new line in its own colour)
+    for (int k = 0; k < MAX_TRIBES; k++)
+      for (int i = 1; i < n; i++) {
+        const HistSample& a = W.hist[(W.histHead + HIST_N - n + i - 1) % HIST_N];
+        const HistSample& s = W.hist[(W.histHead + HIST_N - n + i) % HIST_N];
+        if (!s.col[k] || a.col[k] != s.col[k]) continue;
+        uiLine(c, px(i - 1), py(a.pop[k]), px(i), py(s.pop[k]), paletteColor(s.col[k] - 1));
+      }
+  }
+  // today's towns
+  int lx = 4, ly = gy1 + 12;
+  for (int k = 0; k < MAX_TRIBES; k++) {
+    if (!isTown(k)) continue;
+    snprintf(b, sizeof(b), "%s %d", W.t[k].name, W.t[k].pop);
+    int w = 8 + textWidth(b) + 8;
+    if (lx + w > SCREEN_W) { lx = 4; ly += 10; }
+    cvFill(c, lx, ly + 1, 5, 5, tribeColor(k));
+    cvText(c, lx + 8, ly, b, C_TEXT);
+    lx += w;
+  }
+  // milestones, newest first (drag to scroll, tap to go there)
+  int y = ly + 13;
+  cvHLine(c, 4, y - 2, SCREEN_W - 8, RGB565(52, 58, 74));
+  milesTop = y;
+  if (!W.mileCount) cvText(c, 4, y + 2, "No milestones yet", C_DIM);
+  for (int r = histScroll; r < W.mileCount && y < SCREEN_H - 9; r++, y += 10) {
+    const Chron& e = W.mile[(W.mileHead + MILE_N - 1 - r) % MILE_N];
+    char d[12]; dateStr(e.day, d);
+    cvText(c, 2, y, d, C_DIM);
+    if (e.tribe < MAX_TRIBES) cvFill(c, 44, y, 3, 7, tribeColor(e.tribe));
+    cvText(c, 50, y, e.text, r == 0 ? C_ACCENT : C_TEXT);
+  }
+}
+
+static void historyTap(int x, int y) {
+  (void)x;
+  if (y < milesTop) return;
+  int r = (y - milesTop) / 10 + histScroll;
+  if (r < 0 || r >= W.mileCount) return;
+  const Chron& e = W.mile[(W.mileHead + MILE_N - 1 - r) % MILE_N];
+  g_follow = -1; panelTribe = -1;
+  centreOn(e.x * TILE + 4, e.y * TILE + 4, true);
+  screen = SC_WORLD;
+  sfx(SFX_TAP);
+}
+
 // -------------------------------------------------------------------------- god powers
 static const char* const godDesc[GP_COUNT] = {"Douse fires, grow crops", "Gift food to a village", "Cure sickness & rot",
                                               "Smite! Sparks fires", "Sprout a forest", "Spread a pestilence",
@@ -851,7 +956,7 @@ static void drawHud(Canvas& c) {
   cvFill(c, 0, 0, SCREEN_W, HUD_H, C_HUD);
   char b[40];
   if (screen != SC_WORLD) {
-    static const char* const titles[] = {"", "Menu", "Island map", "Tribes", "Chronicle", "God powers", "Tribe"};
+    static const char* const titles[] = {"", "Menu", "Island map", "Tribes", "Chronicle", "God powers", "Tribe", "History"};
     cvText(c, 3, 2, "< Back", C_ACCENT);
     cvText(c, SCREEN_W / 2 - textWidth(titles[screen]) / 2, 2, titles[screen], C_TEXT);
     snprintf(b, sizeof(b), "Y%d %s", curYear(), seasonName(curSeason()));
@@ -1011,6 +1116,7 @@ void uiDrawBand(Canvas& c) {
     case SC_LOG: drawLog(c); return;
     case SC_GOD: drawGod(c); return;
     case SC_TRIBE: drawTribeDetail(c); return;
+    case SC_HISTORY: drawHistory(c); return;
     default: break;
   }
   uint32_t now = millis();

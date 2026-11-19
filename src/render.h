@@ -32,6 +32,7 @@ void renderInit();
 void renderFrame(void (*push)(int y, int h, uint16_t* buf), uint16_t* bufA, uint16_t* bufB);
 void renderUpdateFx(int dtMs);
 uint16_t tribeColor(int k);       // RGB565 (not swapped)
+uint16_t paletteColor(int ci);    // a tribe colour by palette index
 uint16_t tribeColorDark(int k);
 uint16_t mapColor(int x, int y);  // minimap colour (not swapped)
 void drawVillagerIcon(Canvas& c, int idx, int sx, int sy, int scale);

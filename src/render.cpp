@@ -46,6 +46,10 @@ uint16_t tribeColor(int k) {
   const RGB& c = TRIBE_C[W.t[k].color % NCOLORS][0];
   return RGB565(c.r, c.g, c.b);
 }
+uint16_t paletteColor(int ci) {  // a tribe colour by index (for towns that may be long gone)
+  const RGB& c = TRIBE_C[ci % NCOLORS][0];
+  return RGB565(c.r, c.g, c.b);
+}
 uint16_t tribeColorDark(int k) {
   if (k < 0 || k >= MAX_TRIBES) return RGB565(100, 92, 86);
   const RGB& c = TRIBE_C[W.t[k].color % NCOLORS][1];

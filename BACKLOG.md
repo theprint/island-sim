@@ -16,7 +16,7 @@ Ideas to consider later. Not prioritized.
 
 ## From earlier discussions
 - Dynasties, more: feuds between houses, regents for child heirs, claims on a liege's throne
-- A History screen (population graph and key events per tribe; the full chronicle on the SD card)
+- The full chronicle on the SD card (the History screen keeps 40 years of population and 40 milestones)
 - Faith depth (orders, cults, heresy) or learning (universities)
 - Peasant revolts and royal decrees
 - A desktop (Windows) build

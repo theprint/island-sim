@@ -420,6 +420,12 @@ filling up.
   born, has lower morale, attracts bandits, and shames its vassals. Uncontrolled crime and rampant corruption can
   bring a great city down.
 - **Chronicle**: notable events are logged with dates. Tap an entry to jump to where it happened.
+- **History**: each town's population is recorded every season for the last 40 years, and the island's turning
+  points (towns founded and lost, eras reached, rulers, successions and coups, houses rising and falling,
+  vassals, gold strikes, crime taking hold, bounties, storm years) are kept as milestones long after the chronicle
+  has moved on. The History screen (menu) draws a line per town in its colour (a new town in an old slot gets a
+  new line), with year marks, today's towns underneath, and the last 40 milestones newest first: drag to scroll,
+  tap one to go there. On an older island the milestones start from what the chronicle still remembers.
 
 ## Controls (touch)
 
@@ -437,7 +443,7 @@ gold, happiness, relations, and Crown / Lord / vassal; outlaw bands are listed t
 ruler, realm, faith, filth, crime, soldiers, repairs, cold or fire alerts, gold, graft (corruption), cells, guards,
 infamy and hostages, research progress and field, discoveries, and a scrollable list of members, leader first
 then oldest to youngest, with age, job (or Prisoner / Hostage) and traits; tap a member to follow them) ·
-Chronicle · God powers · Follow someone · Auto tour · Speed (x1/2/4/8/16) · Zoom · Sound volume ·
+Chronicle · God powers · Follow someone · Auto tour · Speed (x1/2/4/8/16) · History · Sound volume ·
 Nature sounds · Brightness · New island (tap twice).
 
 **Auto tour**: after 60 s without input, the camera starts following interesting villagers (traders,

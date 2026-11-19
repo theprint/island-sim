@@ -255,6 +255,11 @@ inline bool isTown(int k);   // a living settlement (not an outlaw band)
 struct Chron { uint16_t day; uint8_t tribe; uint8_t x, y; char text[43]; };
 
 struct Settings { uint8_t speed, zoom, sound, bright, tour, pad[3]; };
+// history: one sample a season; col = the town's colour + 1 (0 = no town in that slot), so a reused slot shows
+// as a different town
+#define HIST_N 160
+#define MILE_N 40
+struct HistSample { uint8_t pop[MAX_TRIBES]; uint8_t col[MAX_TRIBES]; };
 // a noble or merchant house: founded by a ruler or a fortune, carried on by the children
 #define MAX_HOUSES 24
 struct House {
@@ -266,7 +271,7 @@ struct House {
 };
 
 #define WORLD_MAGIC 0x4D575244u
-#define WORLD_VERSION 13u
+#define WORLD_VERSION 14u
 #define FAITH_MAX 20
 
 struct World {
@@ -290,6 +295,11 @@ struct World {
   // ---- families & dynasties
   House houses[MAX_HOUSES];
   uint8_t dynasty[MAX_TRIBES];  // the house (+1) that holds each town's throne
+  // ---- history: each town's population every season (40 years), and the island's milestones
+  uint16_t histSeason;          // season number of the newest sample
+  uint8_t histHead, histCount, mileHead, mileCount;
+  HistSample hist[HIST_N];
+  Chron mile[MILE_N];
 };
 extern World W;
 inline bool houseAlive(int h) { return h >= 0 && h < MAX_HOUSES && W.houses[h].name[0]; }
@@ -297,6 +307,7 @@ const Villager* parentOf(const Villager& c, bool mother);  // null if unknown, o
 bool siblings(const Villager& a, const Villager& b);
 void makeHouseName(uint32_t seed, char* out);              // out >= 11 chars
 void foundRulingHouses();                                    // old saves: each sitting ruler founds a house
+void seedMilestones();                                       // old saves: turning points from the chronicle
 inline bool isTown(int k) { return k >= 0 && k < MAX_TRIBES && W.t[k].alive && !W.t[k].outlaw; }
 inline bool isBand(int k) { return k >= 0 && k < MAX_TRIBES && W.t[k].alive && W.t[k].outlaw; }
 
@@ -353,6 +364,7 @@ int spawnVillager(int tribe, int x, int y, int ageDays);
 int countAlive();
 void tribeCounts();
 void chronicle(int tribe, int x, int y, const char* fmt, ...);
+void milestone(int tribe, int x, int y, const char* fmt, ...);  // a chronicle entry the History screen keeps
 int  findTribeAt(int tx, int ty);   // owner or nearest center within range, -1 none
 
 // god powers

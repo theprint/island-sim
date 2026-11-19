@@ -165,9 +165,22 @@ static bool migrateStream(File& f, int ver, size_t prefix, size_t namePos, size_
     if (ver <= 11 && d.alive && !d.outlaw) d.iron = 10 + d.era * 5;  // the tools and blades they already had
   }
   if (f.read((uint8_t*)W.chron, sizeof(W.chron)) != sizeof(W.chron)) return false;
-  memset(W.houses, 0, sizeof(W.houses));
-  memset(W.dynasty, 0, sizeof(W.dynasty));
+  memset((uint8_t*)&W + offsetof(World, houses), 0, sizeof(W) - offsetof(World, houses));  // houses, history: new
   Serial.printf("migrated save v%d -> v%u\n", ver, (unsigned)WORLD_VERSION);
+  return true;
+}
+// ---- v13 -> v14: the history (population samples and milestones) was added at the very end
+static bool migrateV13(File& f) {
+  const size_t keep = offsetof(World, histSeason);
+  const size_t v13 = (offsetof(World, dynasty) + sizeof(W.dynasty) + alignof(World) - 1) / alignof(World) * alignof(World);
+  if ((size_t)f.size() != v13) {
+    Serial.printf("v13 save size %u, expected %u\n", (unsigned)f.size(), (unsigned)v13);
+    return false;
+  }
+  f.seek(0);
+  if (f.read((uint8_t*)&W, keep) != keep) return false;
+  memset((uint8_t*)&W + keep, 0, sizeof(W) - keep);
+  Serial.println("migrated save v13 -> v14");
   return true;
 }
 static size_t oldTribeSize(size_t namePos) { return (namePos + 14 + alignof(Tribe) - 1) / alignof(Tribe) * alignof(Tribe); }
@@ -225,7 +238,7 @@ bool loadWorld() {
   f.read((uint8_t*)hdr, sizeof(hdr));
   if (hdr[0] == WORLD_MAGIC && hdr[1] >= 6 && hdr[1] < WORLD_VERSION) {
     int ver = (int)hdr[1];
-    bool ok = ver == 6 ? migrateV6(f) : migrateOld(f, ver);
+    bool ok = ver == 6 ? migrateV6(f) : (ver == 13 ? migrateV13(f) : migrateOld(f, ver));
     f.close();
     if (!ok) {  // never lose an island: keep the old save aside before a new one is made
       LittleFS.remove("/world.bak");
@@ -236,7 +249,8 @@ bool loadWorld() {
     if (ver <= 8) rescaleCalendar();   // 12-day seasons
     if (ver <= 9) initFields();        // crops
     if (ver <= 10) youngTraits();      // upbringing
-    foundRulingHouses();               // families & dynasties
+    if (ver <= 12) foundRulingHouses();  // families & dynasties
+    seedMilestones();                    // history (every older save)
     W.version = WORLD_VERSION;
     return true;
   }

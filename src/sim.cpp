@@ -41,6 +41,44 @@ void chronicle(int tribe, int x, int y, const char* fmt, ...) {
   Serial.printf("[Y%d %s %d] %s\n", curYear(), seasonName(curSeason()), dayOfSeason(), c.text);
   uiOnChronicle();
 }
+// the turning points of the island's story: kept for the History screen long after the chronicle has moved on
+void milestone(int tribe, int x, int y, const char* fmt, ...) {
+  char text[sizeof(((Chron*)0)->text)];
+  va_list ap; va_start(ap, fmt);
+  vsnprintf(text, sizeof(text), fmt, ap);
+  va_end(ap);
+  chronicle(tribe, x, y, "%s", text);
+  W.mile[W.mileHead] = W.chron[(W.chronHead + CHRON_N - 1) % CHRON_N];
+  W.mileHead = (W.mileHead + 1) % MILE_N;
+  if (W.mileCount < MILE_N) W.mileCount++;
+}
+// an older save: pick the turning points out of what the chronicle still remembers
+void seedMilestones() {
+  static const char* const keys[] = {"has grown into", " found ", "is no more", "House ", "succeeds", "bends the knee",
+                                     "swears fealty", "strikes gold", "Long live", "Crime grips", "year of storms",
+                                     "claims the bounty", "line becomes"};
+  for (int n = W.chronCount - 1; n >= 0; n--) {  // oldest first
+    const Chron& e = W.chron[(W.chronHead + CHRON_N - 1 - n) % CHRON_N];
+    bool key = false;
+    for (const char* k : keys) key |= strstr(e.text, k) != nullptr;
+    if (!key || strstr(e.text, "Fire")) continue;
+    W.mile[W.mileHead] = e;
+    W.mileHead = (W.mileHead + 1) % MILE_N;
+    if (W.mileCount < MILE_N) W.mileCount++;
+  }
+}
+// each town's population, once a season
+static void histSample() {
+  HistSample& s = W.hist[W.histHead];
+  for (int k = 0; k < MAX_TRIBES; k++) {
+    bool town = W.t[k].alive && !W.t[k].outlaw;
+    s.pop[k] = town ? (uint8_t)imin(255, W.t[k].pop) : 0;
+    s.col[k] = town ? W.t[k].color + 1 : 0;
+  }
+  W.histSeason = (uint16_t)(curDay() / DAYS_PER_SEASON);
+  W.histHead = (W.histHead + 1) % HIST_N;
+  if (W.histCount < HIST_N) W.histCount++;
+}
 
 // =====================================================================================  pathfinding
 static uint16_t* bfsQ;
@@ -1615,7 +1653,7 @@ static void finishWork(Villager& v, int idx) {
         if (b.type == B_MINE) {  // what's in the hill? Mostly iron; one mine in five strikes gold
           b.pad = chance(200) ? 1 : 0;
           b.age = b.pad ? 90 + rndi(80) : 160 + rndi(96);
-          chronicle(v.tribe, b.x, b.y, b.pad ? "%s strikes gold!" : "%s opens an iron mine", T.name);
+          if (b.pad) milestone(v.tribe, b.x, b.y, "%s strikes gold!", T.name);
         } else if (b.type >= B_STORE && b.type != B_RUIN)
           chronicle(v.tribe, b.x, b.y, strchr("AEIOU", buildingName(b.type)[0]) ? "%s built an %s" : "%s built a %s", T.name,
                     buildingName(b.type));
@@ -1660,7 +1698,7 @@ static void makeVassal(int k, int lord, bool forced) {
     if (W.t[i].alive && W.t[i].liege == k + 1) W.t[i].liege = lord + 1;
   if (W.crown == k + 1) W.crown = 0;
   relAdd(k, lord, forced ? -15 : 20);
-  chronicle(k, T.cx, T.cy, forced ? "%s bends the knee to %s" : "%s swears fealty to %s", T.name, W.t[lord].name);
+  milestone(k, T.cx, T.cy, forced ? "%s bends the knee to %s" : "%s swears fealty to %s", T.name, W.t[lord].name);
   if (tileOnScreen(T.cx, T.cy)) fxTile(FX_SPARKLE, T.cx, T.cy);
   sfx(SFX_ERA);
 }
@@ -2367,9 +2405,9 @@ static void settleTribe(int k) {
           setTerr(xx, yy, T_FARM); tileAt(xx, yy).res = 0; made++;
         }
   if (T.parent < MAX_TRIBES)
-    chronicle(k, x, y, "Outcasts of %s found %s", W.t[T.parent].name, T.name);
+    milestone(k, x, y, "Outcasts of %s found %s", W.t[T.parent].name, T.name);
   else if (curDay() > 0)
-    chronicle(k, x, y, "Settlers found %s", T.name);
+    milestone(k, x, y, "Settlers found %s", T.name);
   else
     chronicle(k, x, y, "The %s people make camp", T.name);
   if (tileOnScreen(x, y)) fxTile(FX_SPARKLE, x, y);
@@ -2378,7 +2416,7 @@ static void settleTribe(int k) {
 
 static void tribeDies(int k, bool quietly = false) {
   Tribe& T = W.t[k];
-  if (!quietly) chronicle(k, T.cx, T.cy, "%s is no more. Only ruins remain", T.name);
+  if (!quietly) milestone(k, T.cx, T.cy, "%s is no more. Only ruins remain", T.name);
   sfx(SFX_DEATH);
   for (int i = 0; i < MAX_BUILDINGS; i++) if (W.b[i].type && W.b[i].tribe == k) ruinBuilding(i);
   for (int i = 0; i < MAP_N; i++) if ((W.tiles[i].meta & 7) == k + 1) W.tiles[i].meta &= ~7;
@@ -2725,7 +2763,7 @@ static void checkEra(int k) {
   if (!up) return;
   T.era++;
   T.festival = 1;
-  chronicle(k, T.cx, T.cy, "%s has grown into a %s!", T.name, eraName(T.era));
+  milestone(k, T.cx, T.cy, "%s has grown into a %s!", T.name, eraName(T.era));
   sfx(SFX_ERA);
   if (tileOnScreen(T.cx, T.cy)) fxTile(FX_SPARKLE, T.cx, T.cy);
 }
@@ -3205,7 +3243,7 @@ static void housesDaily() {
   for (int h = 0; h < MAX_HOUSES; h++) {
     if (!W.houses[h].name[0] || members[h]) continue;
     int k = W.houses[h].tribe < MAX_TRIBES ? W.houses[h].tribe : -1;
-    chronicle(k, k >= 0 ? W.t[k].cx : MAP_W / 2, k >= 0 ? W.t[k].cy : MAP_H / 2, "House %s is no more", W.houses[h].name);
+    (W.houses[h].rulers ? milestone : chronicle)(k, k >= 0 ? W.t[k].cx : MAP_W / 2, k >= 0 ? W.t[k].cy : MAP_H / 2, "House %s is no more", W.houses[h].name);
     memset(&W.houses[h], 0, sizeof(House));
     for (int t = 0; t < MAX_TRIBES; t++) if (W.dynasty[t] == h + 1) W.dynasty[t] = 0;
   }
@@ -3255,7 +3293,7 @@ static void updateLeader(int k) {
       if (s > rs) { rs = s; rival = i; }
     }
     if (rival < 0) return;
-    chronicle(k, T.cx, T.cy, "House %s seizes %s", W.houses[W.v[rival].house - 1].name, T.name);
+    milestone(k, T.cx, T.cy, "House %s seizes %s", W.houses[W.v[rival].house - 1].name, T.name);
     if (L.house) W.houses[L.house - 1].honor = (uint8_t)imax(0, W.houses[L.house - 1].honor - 10);
     T.happiness = (uint8_t)imin(100, T.happiness + 10);  // a fresh start
     T.leader = 0;
@@ -3286,7 +3324,7 @@ static void updateLeader(int k) {
   }
   if (best < 0) return;
   if (!heir && dyn >= 0 && W.v[best].house != dyn + 1)
-    chronicle(k, T.cx, T.cy, "House %s falls in %s", W.houses[dyn].name, T.name);
+    milestone(k, T.cx, T.cy, "House %s falls in %s", W.houses[dyn].name, T.name);
   enthrone(k, best, heir);
 }
 static void enthrone(int k, int best, bool succession) {
@@ -3298,7 +3336,7 @@ static void enthrone(int k, int best, bool succession) {
     int h = foundHouse(L, k);
     if (h >= 0) {
       bringInFamily(best, h);
-      chronicle(k, T.cx, T.cy, "House %s rises in %s", W.houses[h].name, T.name);
+      milestone(k, T.cx, T.cy, "House %s rises in %s", W.houses[h].name, T.name);
     }
   }
   if (L.house) {
@@ -3308,7 +3346,7 @@ static void enthrone(int k, int best, bool succession) {
     W.dynasty[k] = L.house;
     if (succession) {
       char nm[12]; villagerName(L, nm);
-      chronicle(k, T.cx, T.cy, "%s %s %s succeeds", rulerTitle(k), nm, H.name);
+      milestone(k, T.cx, T.cy, "%s %s %s succeeds", rulerTitle(k), nm, H.name);
     }
   }
   // the chief's style follows from their personality
@@ -3319,8 +3357,8 @@ static void enthrone(int k, int best, bool succession) {
   int s1 = styleOf[L.pers[0] % PT_COUNT], s2 = styleOf[L.pers[1] % PT_COUNT];
   T.trait = s1 >= 0 && (s2 < 0 || rndi(2)) ? s1 : (s2 >= 0 ? s2 : (int)(hash32(L.seed * 7u + 11u) % TR_COUNT));
   char nm[12]; villagerName(L, nm);
-  if (W.crown == k + 1) chronicle(k, L.x, L.y, "Long live %s %s of the island!", rulerTitle(k), nm);
-  else if (!succession) chronicle(k, L.x, L.y, "%s (%s) is %s of %s", nm, traitName(T.trait), rulerTitle(k), T.name);
+  if (W.crown == k + 1) milestone(k, L.x, L.y, "Long live %s %s of the island!", rulerTitle(k), nm);
+  else if (!succession) (T.era >= 2 ? milestone : chronicle)(k, L.x, L.y, "%s (%s) is %s of %s", nm, traitName(T.trait), rulerTitle(k), T.name);
 }
 
 // ---- research
@@ -3856,7 +3894,7 @@ static void filthCrimeDaily(int k) {
           (tribeHas(k, B_TAVERN) ? 4 : 0);
   int was = T.crime;
   T.crime = (uint8_t)iclamp(c, 0, 100);
-  if (was < 50 && T.crime >= 50) chronicle(k, T.cx, T.cy, "Crime grips the streets of %s", T.name);
+  if (was < 50 && T.crime >= 50) milestone(k, T.cx, T.cy, "Crime grips the streets of %s", T.name);
 }
 
 // ---- fealty: vassals pay tribute and may rebel; small tribes seek a strong, friendly lord
@@ -4299,7 +4337,7 @@ static void sackHideout(int si) {
             if (isTown(p) && p != town) { int g = imin((int)W.t[p].gold, 15); W.t[p].gold -= g; pot += g; relAdd(p, town, 10); }
           T.gold = imin(60000, T.gold + pot);
           W.hunted = 0;
-          chronicle(town, T.cx, T.cy, "%s claims the bounty: %d gold", T.name, pot);
+          milestone(town, T.cx, T.cy, "%s claims the bounty: %d gold", T.name, pot);
         }
         killVillager(i, "a raid");
         continue;
@@ -4905,7 +4943,7 @@ static void banditTick(int k) {
 static void outlawDaily(int k) {
   Tribe& T = W.t[k];
   if (T.pop == 0) {
-    if (T.founded != curDay()) { chronicle(k, T.cx, T.cy, "The %s are no more", T.name); tribeDies(k, true); }
+    if (T.founded != curDay()) { milestone(k, T.cx, T.cy, "The %s are no more", T.name); tribeDies(k, true); }
     return;
   }
   T.festival = 0;
@@ -5671,7 +5709,7 @@ static void dailyUpdate() {
   }
   if (season != WINTER) W.bitter = 0;
   if (seasonStart && season == SPRING) {
-    chronicle(-1, MAP_W / 2, MAP_H / 2, stormYear() ? "Year %d: a year of storms begins" : "Spring of year %d", curYear());
+    (stormYear() ? milestone : chronicle)(-1, MAP_W / 2, MAP_H / 2, stormYear() ? "Year %d: a year of storms begins" : "Spring of year %d", curYear());
     if (stormYear())
       for (int k = 0; k < MAX_TRIBES; k++)
         if (W.t[k].alive && hasTech(W.t[k], TC_MYSTICISM) && rndi(2))
@@ -5707,6 +5745,7 @@ static void dailyUpdate() {
   for (int k = 0; k < MAX_TRIBES; k++) tribeDaily(k);
   crownDaily();
   housesDaily();
+  if (curDay() % DAYS_PER_SEASON == 0 || !W.histCount) histSample();
   bountyDaily();
   recomputeTerritory();
   // relations drift toward mild friendliness
