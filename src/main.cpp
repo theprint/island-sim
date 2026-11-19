@@ -271,8 +271,12 @@ static void printStats() {
     int mines = 0, goldMines = 0, vein = 0;
     for (int i = 0; i < MAX_BUILDINGS; i++)
       if (W.b[i].type == B_MINE && W.b[i].tribe == k && W.b[i].progress >= 100) { mines++; goldMines += W.b[i].pad; vein += W.b[i].age; }
-    Serial.printf("    mines %d (gold %d) vein %d  iron %d gold %u  miners %d smiths %d\n", mines, goldMines, vein, T.iron, T.gold,
-                  jobs[J_MINER], jobs[J_SMITH]);
+    extern uint32_t boatStats[MAX_TRIBES][3];
+    int docks = 0;
+    for (int i = 0; i < MAX_BUILDINGS; i++) docks += W.b[i].type == B_DOCK && W.b[i].tribe == k && W.b[i].progress >= 100;
+    Serial.printf("    mines %d (gold %d) vein %d  iron %d gold %u  miners %d smiths %d | docks %d fishers %d boat trips %lu landed %lu lost %lu\n",
+                  mines, goldMines, vein, T.iron, T.gold, jobs[J_MINER], jobs[J_SMITH], docks, jobs[J_FISHER],
+                  (unsigned long)boatStats[k][0], (unsigned long)boatStats[k][1], (unsigned long)boatStats[k][2]);
     Serial.printf("    larder grain %d veg %d fruit %d barley %d hops %d flour %d ale %d wine %d  diet %d/5 [%u %u %u %u %u]  "
                   "Mi%d Ba%d Br%d In%d\n",
                   T.grain, T.veg, T.fruit, T.barley, T.hops, T.flour, T.ale, T.wine, T.variety, T.eaten[0], T.eaten[1],
@@ -323,6 +327,18 @@ static void handleSerial() {
         break;
       }
       case 'w': saveWorld(); break;
+      case 'o': {  // look at something: o (a boat at sea, else a dock) / o1 (a mine)
+        extern void uiLookAt(int tx, int ty);
+        int x = -1, y = -1;
+        bool mine = atoi(line + 1) == 1;
+        for (int i = 0; i < MAX_BOATS && !mine && x < 0; i++)
+          if (g_boats[i].active) { x = g_boats[i].px / TILE; y = g_boats[i].py / TILE; }
+        for (int i = 0; i < MAX_BUILDINGS && x < 0; i++)
+          if (W.b[i].type == (mine ? B_MINE : B_DOCK) && W.b[i].progress >= 100) { x = W.b[i].x; y = W.b[i].y; }
+        if (x >= 0) { uiLookAt(x, y); Serial.printf("looking at %d,%d\n", x, y); }
+        else Serial.println("nothing to look at");
+        break;
+      }
       case 'P': { extern void printProfile(); printProfile(); break; }
       case 'L':  // reload the last save (undo a fast-forward)
         if (loadWorld()) { tribeCounts(); uiInit(); Serial.println("world reloaded"); }

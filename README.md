@@ -142,7 +142,7 @@ works, when you want to know.
   | Writing | lore | — | School + **Teacher**, Library + **Scholar** |
   | Masonry | crafts | Stonework | Stone houses, towers |
   | Irrigation | farming | Stonework | Bigger harvests |
-  | Boatbuilding | farming | — | Dock (boats catch more) |
+  | Boatbuilding | farming | — | Dock and a fishing boat that puts to sea |
   | Theology | lore | Writing | Temple + **Priest** |
   | Currency | crafts | Writing | Market, richer caravans |
   | Smithing | crafts | Masonry | Workshop + **Smith**, Mine (iron or gold) |
@@ -264,6 +264,20 @@ works, when you want to know.
 - **Cave-ins**: now and then the roof comes down, hurting or killing a miner and damaging the mine. Reckless
   miners and a mine in poor repair make it likelier; Engineering halves it.
 - Traders now won't haul goods to a town whose stores are already overflowing with them.
+
+## Fishing boats
+
+- Each **dock** (Boatbuilding) keeps a boat; a big harbour town (Town or City of 40+) builds a second dock.
+- On a fair morning a fisher takes the boat out: it sails across open water to the best fishing ground in reach
+  (deep water holds the most), lowers the nets for a few hours and comes home with a catch several times a shore
+  fisher's, more for a talented fisher and a bigger town. You can watch the boats out on the water. Other fishers
+  fish from the dock or the shore.
+- Grounds get **fished out** and slowly restock (the deep sea more slowly than the shallows).
+- Boats stay in harbour in **winter**, in a **storm**, and late in the day; a storm that blows up while they're out
+  sends them running for home. Seers (Mysticism) keep some boats in during a year of storms.
+- The sea is dangerous: now and then a boat is **lost at sea** with its fisher, more often in a year of storms or
+  with a reckless hand at the tiller.
+- Boats aren't saved: a boat at sea when the device restarts just comes home, and its fisher steps ashore.
 
 ## Hard times
 
@@ -453,7 +467,8 @@ gold, corruption, infamy, cells, guards, jailors, bandits, hostages; island: wol
 deaths by cause since boot) · `P` profile (time spent per part of the sim since the last `P`) · `g` chronicle · `f<days>` fast-forward · `b<days>` balance test (simulate, then restore) ·
 `L` reload last save · `a<n>` play sound n · `v<0-4>` volume · `u` UI state · `x<n>` speed · `w` save · `n` new island ·
 `t x y` tap · `l x y` long-press · `d x0 y0 x1 y1` drag · `p` screenshot · `r` raw touch log ·
-`c` show touch calibration · `k` recalibrate touch · `i` toggle display inversion.
+`c` show touch calibration · `k` recalibrate touch · `i` toggle display inversion · `o` look at a boat at sea (or a
+dock) · `o1` look at a mine.
 
 `tools/cyd.py COM3 shot out.png` grabs a PNG screenshot over USB. `tools/preview_island.py out.png <seeds>`
 previews island generation on the PC.

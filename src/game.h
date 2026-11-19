@@ -99,6 +99,7 @@ enum VState : uint8_t { S_IDLE, S_TOWORK, S_WORK, S_DELIVER, S_GOHOME, S_SLEEP, 
                         S_DUEL,     // walking to / standing in a trial by combat
                         S_AMBUSH,   // bandit closing in on a traveller (aux = villager)
                         S_ESCORT,   // guarding a traveller (aux = villager)
+                        S_ATSEA,    // out on a fishing boat (hidden; the boat carries them)
                         S_COUNT };
 #define EDU_EDUCATED 40   // edu points a child needs to grow up "educated"
 enum Res : uint8_t { R_NONE, R_FOOD, R_WOOD, R_STONE, R_FISH, R_PELT, R_GRAIN, R_VEG, R_FRUIT, R_ALE, R_WINE, R_BARLEY,
@@ -161,6 +162,19 @@ int talent(const Villager& v, int job);                      // -4..+4 aptitude 
 void ensureTraits();                                         // repair villagers with missing/invalid traits
 int woodlotOf(int k);                                        // forest tiles on a tribe's own land (recounted daily)
 void comeOfAge(Villager& v);                                 // form the second trait from the child's upbringing
+// ---------------------------------------------------------------- fishing boats (in RAM only: a boat at sea when the
+// island is saved simply comes home; its fisher steps ashore at the dock)
+#define MAX_BOATS 8
+struct Boat {
+  uint8_t active, phase;  // phase 0 rowing out, 1 fishing, 2 heading home
+  uint8_t gx, gy, hx, hy; // fishing ground / harbour water tile
+  uint8_t catchAmt;
+  uint16_t dock, crew, timer;
+  int16_t px, py;         // world pixels
+};
+extern Boat g_boats[MAX_BOATS];
+bool boatOut(int dockIdx);  // the dock's boat is at sea
+
 // ---------------------------------------------------------------- animals
 enum AType : uint8_t { A_DEER, A_BOAR, A_SHEEP, A_WOLF, A_BEAR, A_COUNT };
 // home: pasture building + 1 (sheep) / days since the last meal (wolves)

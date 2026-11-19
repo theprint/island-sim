@@ -56,6 +56,9 @@ static void centreOn(float wx, float wy, bool snap) {
   if (snap) { g_camX = wx - viewW() / 2.0f; g_camY = wy - viewH() / 2.0f; clampCam(); }
 }
 
+// debug: snap the camera to a world tile (serial 'o')
+void uiLookAt(int tx, int ty) { centreOn(tx * TILE + TILE / 2, ty * TILE + TILE / 2, true); }
+
 bool tileOnScreen(int tx, int ty) {
   if (screen != SC_WORLD) return false;
   int wx = tx * TILE, wy = ty * TILE;

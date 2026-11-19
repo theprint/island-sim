@@ -148,6 +148,7 @@ void villagerActivity(const Villager& v, char* out, int n) {
   switch (v.state) {
     case S_SLEEP: snprintf(out, n, (v.flags & VF_SICK) ? "Sleeping fitfully" : "Sleeping"); return;
     case S_GOHOME: snprintf(out, n, "Heading home"); return;
+    case S_ATSEA: snprintf(out, n, "Out at sea in the boat"); return;
     case S_DELIVER: {
       static const char* const r[R_COUNT] = {"", "food", "wood", "stone", "fish", "pelts", "grain", "vegetables", "apples",
                                              "ale", "wine", "barley", "hops", "iron ore"};
@@ -216,7 +217,11 @@ void villagerActivity(const Villager& v, char* out, int n) {
       else if (v.task == 8) snprintf(out, n, going ? "Fetching stone" : "Quarrying stone");
       else snprintf(out, n, going ? "Off to building site" : "Building");
       return;
-    case J_FISHER: snprintf(out, n, going ? "Walking to the shore" : "Fishing"); return;
+    case J_FISHER:
+      if (v.task == 6) snprintf(out, n, "Off to the boat");
+      else if (v.task == 5) snprintf(out, n, going ? "Off to the dock" : "Fishing from the dock");
+      else snprintf(out, n, going ? "Walking to the shore" : "Fishing");
+      return;
     case J_HUNTER: snprintf(out, n, v.task == TASK_HUNTWOLF ? "Tracking a wolf" : (going ? "Stalking game" : "Hunting")); return;
     case J_SOLDIER: snprintf(out, n, v.task == TASK_HUNTWOLF ? "Hunting a wolf" : (going ? "Off to drill" : "Drilling with spears")); return;
     case J_SCHOLAR: snprintf(out, n, going ? "Off to the library" : "Studying old texts"); return;

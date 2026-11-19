@@ -5,8 +5,7 @@ Ideas to consider later. Not prioritized.
 ## Economy & professions
 - **Craftsmen**: tailors, tanners, carpenters and so on, turning raw goods into better ones (smiths, millers,
   bakers and brewers exist).
-- **Fishing boats**: put to sea from a dock and bring in more than shore fishing. (Today a dock only lets fishers
-  work from its moored boat for a better catch.)
+- **Smiths' budget**: smiths are rarely staffed in big towns (the specialist budget runs out before them).
 
 ## Culture
 - **Entertainment buildings**: theatre, dance hall, brothel, fighting pit, etc.

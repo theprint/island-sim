@@ -173,7 +173,7 @@ static inline bool isMoving(const Villager& v) { return v.x != v.nx || v.y != v.
 static inline bool inCustody(const Villager& v) { return v.flags & (VF_JAILED | VF_CAPTIVE); }
 // busy with something that mustn't be interrupted (custody, a duel, a journey, an escort, an ambush, a raid)
 static inline bool unavailable(const Villager& v) {
-  return inCustody(v) || v.state == S_DUEL || v.state == S_AMBUSH || v.state == S_ESCORT || v.state == S_MIGRATE ||
+  return inCustody(v) || v.state == S_DUEL || v.state == S_AMBUSH || v.state == S_ESCORT || v.state == S_MIGRATE || v.state == S_ATSEA ||
          v.state == S_RAID_GO || v.state == S_RAID_BACK || v.state == S_TRADE_GO || v.state == S_TRADE_BACK;
 }
 
@@ -537,7 +537,8 @@ static void releaseTarget(Villager& v) {
 // diagnostics: deaths by cause since boot (serial 's')
 static const char* const deathCauses[] = {"old age", "sickness", "hunger", "infant fever", "wolves", "a wolf", "the storm",
                                           "a skirmish", "a raid", "a fight", "an accident", "lightning", "prison",
-                                          "execution", "trial by combat", "an ambush", "a bear", "bandits", "a cave-in"};
+                                          "execution", "trial by combat", "an ambush", "a bear", "bandits", "a cave-in",
+                                          "the sea"};
 static const int NCAUSE = sizeof(deathCauses) / sizeof(deathCauses[0]);
 static uint16_t deathTally[NCAUSE + 1];
 void printDeathTally() {
@@ -956,6 +957,132 @@ static inline bool outdoorJob(int j) {
          j == J_BUILDER || j == J_CHILD || j == J_FORESTER;
 }
 
+// =====================================================================================  fishing boats
+Boat g_boats[MAX_BOATS];
+uint32_t boatStats[MAX_TRIBES][3];  // trips, fish landed, boats lost (since boot; for the serial status)
+
+bool boatOut(int dockIdx) {
+  for (const Boat& b : g_boats) if (b.active && b.dock == dockIdx) return true;
+  return false;
+}
+static bool atSea(int vi) {
+  for (const Boat& b : g_boats) if (b.active && b.crew == vi) return true;
+  return false;
+}
+// boats stay in harbour through the winter, in a storm, and late in the day
+static bool sailingWeather(const Tribe& T) {
+  if (curSeason() == WINTER || W.stormTicks || dayFrac() > 0.50f) return false;
+  if (stormYear() && hasTech(T, TC_MYSTICISM) && rndi(2)) return false;  // the seers warned of the storms this year
+  return true;
+}
+// a dock in our harbour whose boat is tied up
+static int freeDock(int k, int x, int y) {
+  int best = -1, bd = 1 << 20;
+  for (int i = 0; i < MAX_BUILDINGS; i++) {
+    const Building& b = W.b[i];
+    if (b.type != B_DOCK || b.tribe != k || b.progress < 100 || boatOut(i)) continue;
+    int d = cheb(x, y, b.x, b.y);
+    if (d < bd) { bd = d; best = i; }
+  }
+  return best;
+}
+// open water all the way from the harbour to the fishing ground
+static bool clearPassage(int x0, int y0, int x1, int y1) {
+  int n = imax(abs(x1 - x0), abs(y1 - y0));
+  for (int s = 1; s <= n; s++) {
+    int x = x0 + (x1 - x0) * s / n, y = y0 + (y1 - y0) * s / n;
+    if (!inMap(x, y) || !isWater(terr(x, y))) return false;
+  }
+  return true;
+}
+// put to sea from the dock the fisher is standing on (false: nowhere to go, so fish from the dock instead)
+static bool launchBoat(Villager& v, int vi, int dock) {
+  const Building& d = W.b[dock];
+  int slot = -1;
+  for (int i = 0; i < MAX_BOATS; i++) if (!g_boats[i].active) { slot = i; break; }
+  if (slot < 0 || boatOut(dock)) return false;
+  int hx = -1, hy = -1;
+  for (int q = 0; q < 4; q++) {
+    int nx = d.x + DX[q], ny = d.y + DY[q];
+    if (inMap(nx, ny) && terr(nx, ny) == T_WATER) { hx = nx; hy = ny; break; }
+  }
+  if (hx < 0) return false;
+  // the best of a few likely grounds out past the shallows; deep water holds the most fish
+  int gx = -1, gy = -1, gs = -1;
+  for (int tries = 0; tries < 40; tries++) {
+    int x = hx + rndi(23) - 11, y = hy + rndi(23) - 11;
+    if (!inMap(x, y) || cheb(x, y, hx, hy) < 4 || !isWater(terr(x, y)) || !clearPassage(hx, hy, x, y)) continue;
+    int s = tileAt(x, y).res + (terr(x, y) == T_DEEP ? 40 : 0) + rndi(30);
+    if (s > gs) { gs = s; gx = x; gy = y; }
+  }
+  if (gx < 0) return false;
+  Boat& b = g_boats[slot];
+  b.active = 1; b.phase = 0; b.dock = dock; b.crew = vi; b.timer = 0; b.catchAmt = 0;
+  b.hx = hx; b.hy = hy; b.gx = gx; b.gy = gy;
+  b.px = hx * TILE; b.py = hy * TILE;
+  releaseTarget(v);
+  v.state = S_ATSEA; v.flags |= VF_HIDDEN; v.task = 6; v.pathLen = v.pathPos = 0;
+  return true;
+}
+// back at the dock (or ashore after a restart): out of the boat with whatever they caught
+static void comeAshore(Villager& v, int amt) {
+  v.flags &= ~VF_HIDDEN;
+  v.state = S_IDLE; v.task = 0;
+  if (amt > 0) { v.carry = R_FISH; v.carryAmt = (uint8_t)imin(255, amt); }
+}
+static void boatsTick() {
+  for (Boat& b : g_boats) {
+    if (!b.active) continue;
+    Villager& v = W.v[b.crew % MAX_VILLAGERS];
+    if (!v.alive || v.state != S_ATSEA) { b.active = 0; continue; }  // the fisher died out there (or was called away)
+    Tribe& T = W.t[v.tribe];
+    // a storm catches them out: run for home, and pray
+    if (W.stormTicks && b.phase != 2) { b.phase = 2; b.catchAmt /= 2; }
+    if (W.stormTicks && rndi(700) == 0) {
+      char nm[12]; villagerName(v, nm);
+      chronicle(v.tribe, b.px / TILE, b.py / TILE, "A boat of %s was lost at sea with %s", T.name, nm);
+      if (tileOnScreen(b.px / TILE, b.py / TILE)) fxTile(FX_SPLASH, b.px / TILE, b.py / TILE);
+      b.active = 0;
+      if (v.tribe < MAX_TRIBES) boatStats[v.tribe][2]++;
+      killVillager(b.crew, "the sea");
+      continue;
+    }
+    if (b.phase == 1) {  // nets out
+      if (b.timer && dayFrac() < 0.72f) { b.timer--; continue; }
+      // the sea takes the odd boat even on a fair day: a squall, a rogue wave (worse in a year of storms)
+      if (chance((stormYear() ? 6 : 2) * (hasPers(v, PT_RECKLESS) ? 2 : 1))) {
+        char nm[12]; villagerName(v, nm);
+        chronicle(v.tribe, b.gx, b.gy, "A boat of %s was lost at sea with %s", T.name, nm);
+        b.active = 0;
+        if (v.tribe < MAX_TRIBES) boatStats[v.tribe][2]++;
+        killVillager(b.crew, "the sea");
+        continue;
+      }
+      Tile& g = tileAt(b.gx, b.gy);
+      int amt = 10 + T.era * 2 + (W.rainTicks ? 2 : 0) + talent(v, J_FISHER);
+      if (g.res < 80) amt /= 2;  // fished out
+      if (b.timer) amt = amt * 2 / 3;  // called home early
+      g.res -= imin((int)g.res, 60);
+      b.catchAmt = (uint8_t)imax(1, amt);
+      b.phase = 2;
+      if (tileOnScreen(b.gx, b.gy)) fxTile(FX_SPLASH, b.gx, b.gy);
+      continue;
+    }
+    int tx = (b.phase == 0 ? b.gx : b.hx) * TILE, ty = (b.phase == 0 ? b.gy : b.hy) * TILE;
+    if (W.tick & 1) {  // under sail: half a pixel a tick
+      b.px += b.px < tx ? 1 : (b.px > tx ? -1 : 0);
+      b.py += b.py < ty ? 1 : (b.py > ty ? -1 : 0);
+    }
+    if (b.px != tx || b.py != ty) continue;
+    if (b.phase == 0) { b.phase = 1; b.timer = 120 + rndi(120); continue; }
+    // home: tie up and haul the catch ashore
+    b.active = 0;
+    comeAshore(v, b.catchAmt);
+    if (v.tribe < MAX_TRIBES) { boatStats[v.tribe][0]++; boatStats[v.tribe][1] += b.catchAmt; }
+    if (b.catchAmt >= 20 && rndi(10) == 0) chronicle(v.tribe, b.hx, b.hy, "The boats of %s bring in a fine catch", T.name);
+  }
+}
+
 static void decide(Villager& v) {
   Tribe& T = W.t[v.tribe];
   float f = dayFrac();
@@ -1149,7 +1276,12 @@ static void decide(Villager& v) {
       }
       break;
     case J_FISHER:
-      if (tribeHas(v.tribe, B_DOCK) && rndi(3)) ok = goStation(v, B_DOCK, 70, 5);  // fish from the boats
+      if (tribeHas(v.tribe, B_DOCK)) {
+        int d = freeDock(v.tribe, v.x, v.y);
+        if (d >= 0 && sailingWeather(T) && goTo(v, W.b[d].x, W.b[d].y)) {  // down to the boat, to put to sea
+          v.task = 6; v.state = S_TOWORK; v.timer = 5; v.stuck = 0; ok = true;
+        } else if (rndi(3)) ok = goStation(v, B_DOCK, 70, 5);  // fish from the dock
+      }
       if (!ok && goFind(v, pShore, nullptr, 2600)) { startWork(v, 0, 80); ok = true; }
       break;
     case J_HUNTER: {
@@ -1436,6 +1568,12 @@ static void finishWork(Villager& v, int idx) {
       }
       break;
     case J_FISHER: {
+      if (v.task == 6) {  // at the dock: cast off (or, if the boat's gone or there's nowhere to go, fish from the dock)
+        if (t.bld && W.b[t.bld - 1].type == B_DOCK && W.b[t.bld - 1].tribe == v.tribe && sailingWeather(T) &&
+            launchBoat(v, idx, t.bld - 1))
+          return;
+        v.task = 5;
+      }
       int bx = -1, by = -1, br = 0;
       for (int d = 0; d < 4; d++) {
         int nx = v.tx + DX[d], ny = v.ty + DY[d];
@@ -1685,6 +1823,10 @@ static void settleTribe(int k);
 static void updateVillager(int i) {
   Villager& v = W.v[i];
   if (!v.alive || v.state == S_JAILED) return;  // in a cell or a bandit camp: the days are counted elsewhere
+  if (v.state == S_ATSEA) {  // the boat carries them (boatsTick); after a restart there's no boat: step ashore
+    if (!atSea(i)) comeAshore(v, 3);
+    return;
+  }
 
   if (v.state == S_SLEEP) {
     float f = dayFrac();
@@ -2311,7 +2453,8 @@ static void assignJobs(int k) {
   for (int i = 0; i < MAX_VILLAGERS; i++) {
     Villager& v = W.v[i];
     if (!v.alive || v.tribe != k) continue;
-    if ((v.flags & (VF_JAILED | VF_CAPTIVE)) || v.state == S_DUEL || v.state == S_ESCORT || v.state == S_AMBUSH) continue;
+    if ((v.flags & (VF_JAILED | VF_CAPTIVE)) || v.state == S_DUEL || v.state == S_ESCORT || v.state == S_AMBUSH || v.state == S_ATSEA)
+      continue;
     if (v.ageDays < APPRENTICE_DAYS) { v.job = J_CHILD; continue; }  // from 9, apprentices work
     if (v.ageDays >= ELDER_DAYS) { if (v.job != J_TRADER) v.job = J_ELDER; continue; }
     if (v.job == J_TRADER || v.state == S_MIGRATE || v.state == S_RAID_GO || v.state == S_RAID_BACK) continue;
@@ -2502,7 +2645,7 @@ static void chooseProject(int k) {
         {B_SCHOOL, !countB(k, B_SCHOOL) && kids >= 2},
         {B_TEMPLE, !countB(k, B_TEMPLE) && T.trait == TR_PIOUS},
         {B_PASTURE, countB(k, B_PASTURE) < 1 + T.pop / 20},
-        {B_DOCK, !countB(k, B_DOCK) && coast},
+        {B_DOCK, countB(k, B_DOCK) < (T.era >= 3 && T.pop >= 40 ? 2 : 1) && coast},  // a big harbour town runs two boats
         {B_MARKET, !countB(k, B_MARKET)},
         {B_WORKSHOP, !countB(k, B_WORKSHOP)},
         {B_MINE, mineSite >= 0},
@@ -5495,6 +5638,9 @@ static void scanTiles() {
       case T_WATER:
         if (t.res < 250) t.res++;
         break;
+      case T_DEEP:  // the deep fishing grounds restock more slowly
+        if (t.res < 250 && rndi(3) == 0) t.res++;
+        break;
       default: break;
     }
   }
@@ -5546,6 +5692,7 @@ void simTick() {
   if (dayTick() == 0) PROF(0, dailyUpdate());
   PROF(1, scanTiles());
   PROF(2, for (int i = 0; i < MAX_VILLAGERS; i++) updateVillager(i));
+  boatsTick();
   PROF(3, for (int i = 0; i < MAX_ANIMALS; i++) updateAnimal(W.a[i]));
   if (W.tick % 15 == 0) PROF(4, spreadSickness());
   if (W.tick % 30 == 7) PROF(5, brawls());

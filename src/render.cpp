@@ -676,8 +676,9 @@ static void drawBuilding(Canvas& c, const Building& b) {
     case B_MINE: s = S_MINE; break;
     case B_DOCK: {
       s = S_DOCK;
-      // a little boat moored on the first neighbouring water tile, bobbing gently
+      // a little boat moored on the first neighbouring water tile, bobbing gently (unless it's out at sea)
       static const int8_t d4[4][2] = {{0, 1}, {1, 0}, {-1, 0}, {0, -1}};
+      if (boatOut((int)(&b - W.b))) break;
       for (auto& q : d4) {
         int wx = b.x + q[0], wy = b.y + q[1];
         if (inMap(wx, wy) && terr(wx, wy) == T_WATER) {
@@ -1084,6 +1085,22 @@ uint16_t mapColor(int x, int y) {
   return c;
 }
 
+// fishing boats under sail, with their fisher aboard (and a line over the side while the nets are out)
+static void drawBoats(Canvas& c) {
+  for (int i = 0; i < MAX_BOATS; i++) {
+    const Boat& b = g_boats[i];
+    if (!b.active) continue;
+    const Villager& v = W.v[b.crew % MAX_VILLAGERS];
+    const uint16_t* p = pal[v.tribe < MAX_TRIBES ? v.tribe : MAX_TRIBES];
+    int bob = ((g_frame / 12) + i) & 1;
+    int x = b.px, y = b.py + 3 + bob;
+    blitSpr(c, spr[S_BOAT], x, y, p);
+    wpix(c, x + 1, y + 1, p[P_SKIN]);   // the fisher
+    wpix(c, x + 1, y + 2, p[P_TRIBE]);
+    if (b.phase == 1) { wpix(c, x - 1, y + 3, p[P_LGREY]); wpix(c, x - 1, y + 5, p[P_LGREY]); }
+  }
+}
+
 // =====================================================================================  frame
 void renderFrame(void (*push)(int y, int h, uint16_t* buf), uint16_t* bufA, uint16_t* bufB) {
   g_frame++;
@@ -1104,6 +1121,7 @@ void renderFrame(void (*push)(int y, int h, uint16_t* buf), uint16_t* bufA, uint
       int wy0 = camYi + (imax(c.y0, HUD_H) - HUD_H) / Z, wy1 = camYi + (c.y0 + c.h - HUD_H) / Z;
       drawGround(c, tx0 + 1, wy0 / TILE, tx1 - 1, wy1 / TILE);
       drawBorders(c, tx0 + 1, wy0 / TILE, tx1 - 1, wy1 / TILE);
+      drawBoats(c);
       int bandTop = wy0, bandBot = wy1 + 16;
       for (int k = 0; k < dlN; k++) {
         const Drawable& d = dl[k];
