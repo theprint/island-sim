@@ -25,6 +25,8 @@ works, when you want to know.
 | The whole island | A tribe up close |
 |---|---|
 | ![Island map: four cities, a camp and an outlaw band](docs/island-map.png) | ![Tribe page: leader, faith, stocks, crime, research, discoveries and members](docs/tribe-detail.png) |
+| **The chronicle** | **The island's history** |
+| ![Chronicle: duels, a trial by combat, wolves, festivals, a fine catch](docs/chronicle.png) | ![History: six years of population per town, and the milestones](docs/history.png) |
 
 ## The world
 
@@ -280,6 +282,8 @@ works, when you want to know.
 - Traders now won't haul goods to a town whose stores are already overflowing with them.
 
 ## Fishing boats
+
+![Fishing boats out on the deep water, lines over the side](docs/boats.png)
 
 - Each **dock** (Boatbuilding) keeps a boat; a big harbour town (Town or City of 40+) builds a second dock.
 - On a fair morning a fisher takes the boat out: it sails across open water to the best fishing ground in reach

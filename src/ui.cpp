@@ -1071,7 +1071,8 @@ static void drawFollowPanel(Canvas& c) {
     if (mo) villagerName(*mo, a);
     if (fa) villagerName(*fa, d);
     snprintf(b, sizeof(b), "  child of %s%s%s", a, mo && fa ? " & " : "", d);
-    cvText(c, x, y + 38, b, C_DIM);
+    if (x + textWidth(b) > SCREEN_W - 24) snprintf(b, sizeof(b), "  child of %s", mo ? a : d);  // room for one name
+    if (x + textWidth(b) <= SCREEN_W - 24) cvText(c, x, y + 38, b, C_DIM);
   } else if (v.alive) {
     static const uint8_t jobs[] = {J_FARMER, J_WOOD, J_MINER, J_BUILDER, J_FISHER, J_HUNTER, J_TRADER,
                                    J_DOCTOR, J_SURGEON, J_TEACHER, J_PRIEST, J_HERDER, J_SMITH, J_SOLDIER, J_SCHOLAR,
