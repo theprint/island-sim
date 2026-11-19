@@ -5,6 +5,8 @@
 #include <stddef.h>
 
 static bool fsOk = false;
+#define OLD_VILLAGERS 300  // every save before v16 held 300 villagers
+static size_t alignUp(size_t n, size_t a) { return (n + a - 1) / a * a; }
 
 void persistInit() {
   fsOk = LittleFS.begin(true);
@@ -70,7 +72,7 @@ struct World6 {
   uint32_t totalBirths, totalDeaths, totalTrades;
   Tile tiles[MAP_N];
   Building b[MAX_BUILDINGS];
-  Villager6 v[MAX_VILLAGERS];
+  Villager6 v[OLD_VILLAGERS];
   Animal a[MAX_ANIMALS];
   Tribe6 t[6];
   Chron chron[CHRON_N];
@@ -92,7 +94,7 @@ static bool migrateV6(File& f) {
   W.totalBirths = o->totalBirths; W.totalDeaths = o->totalDeaths; W.totalTrades = o->totalTrades;
   memcpy(W.tiles, o->tiles, sizeof(W.tiles));
   memcpy(W.b, o->b, sizeof(W.b));
-  for (int i = 0; i < MAX_VILLAGERS; i++) {
+  for (int i = 0; i < OLD_VILLAGERS; i++) {
     const Villager6& s = o->v[i];
     Villager& d = W.v[i];
     memcpy(&d, &s, offsetof(Villager6, cold) + 1);  // identical leading fields
@@ -133,7 +135,7 @@ struct Villager12 {
 };
 static bool migrateStream(File& f, int ver, size_t prefix, size_t namePos, size_t tribeSize) {
   const size_t pre = offsetof(World, v);
-  const size_t posA = pre + MAX_VILLAGERS * sizeof(Villager12);
+  const size_t posA = pre + OLD_VILLAGERS * sizeof(Villager12);
   const size_t posT0 = posA + sizeof(W.a);
   const size_t posT = (posT0 + alignof(Tribe) - 1) / alignof(Tribe) * alignof(Tribe);
   size_t end = posT + tribeSize * MAX_TRIBES + sizeof(W.chron);
@@ -144,7 +146,8 @@ static bool migrateStream(File& f, int ver, size_t prefix, size_t namePos, size_
   }
   f.seek(0);
   if (f.read((uint8_t*)&W, pre) != pre) return false;
-  for (int i = 0; i < MAX_VILLAGERS; i++) {
+  memset(W.v, 0, sizeof(W.v));
+  for (int i = 0; i < OLD_VILLAGERS; i++) {
     Villager12 s;
     if (f.read((uint8_t*)&s, sizeof(s)) != sizeof(s)) return false;
     Villager& d = W.v[i];
@@ -169,32 +172,38 @@ static bool migrateStream(File& f, int ver, size_t prefix, size_t namePos, size_
   Serial.printf("migrated save v%d -> v%u\n", ver, (unsigned)WORLD_VERSION);
   return true;
 }
-// ---- v13 -> v14: the history (population samples and milestones) was added at the very end
-static bool migrateV13(File& f) {
-  const size_t keep = offsetof(World, histSeason);
-  const size_t v13 = (offsetof(World, dynasty) + sizeof(W.dynasty) + alignof(World) - 1) / alignof(World) * alignof(World);
-  if ((size_t)f.size() != v13) {
-    Serial.printf("v13 save size %u, expected %u\n", (unsigned)f.size(), (unsigned)v13);
-    return false;
-  }
-  f.seek(0);
-  if (f.read((uint8_t*)&W, keep) != keep) return false;
-  memset((uint8_t*)&W + keep, 0, sizeof(W) - keep);
-  Serial.println("migrated save v13 -> v14");
-  return true;
+// ---- v13..v15: today's layout, but with room for only 300 villagers, and each newer version appended a little
+// at the very end (v14 the history, v15 truces, golden ages and plagues). Everything up to the villagers is read as
+// is, then the 300 villagers, the animals, and from the tribes on whatever that version had; the rest is new.
+constexpr size_t v15Size() {
+  return ((offsetof(World, v) + OLD_VILLAGERS * sizeof(Villager) + sizeof(Animal) * MAX_ANIMALS + alignof(Tribe) - 1) /
+              alignof(Tribe) * alignof(Tribe) + offsetof(World, spare) + sizeof(World::spare) - offsetof(World, t) +
+          alignof(World) - 1) / alignof(World) * alignof(World);
 }
-// ---- v14 -> v15: truces, golden ages and spare room were added at the very end
-static bool migrateV14(File& f) {
-  const size_t keep = offsetof(World, truce);
-  const size_t v14 = (keep + alignof(World) - 1) / alignof(World) * alignof(World);
-  if ((size_t)f.size() != v14) {
-    Serial.printf("v14 save size %u, expected %u\n", (unsigned)f.size(), (unsigned)v14);
+static_assert(v15Size() == 73380, "a v15 save (the last with 300 villagers) is 73380 bytes");
+static bool migrateV300(File& f, int ver) {
+  const size_t fromT = offsetof(World, t);
+  size_t tail = ver == 13 ? offsetof(World, dynasty) + sizeof(W.dynasty) - fromT
+              : ver == 14 ? offsetof(World, truce) - fromT
+                          : offsetof(World, spare) + sizeof(W.spare) - fromT;
+  const size_t pre = offsetof(World, v);
+  const size_t posA = pre + OLD_VILLAGERS * sizeof(Villager);
+  const size_t posT = alignUp(posA + sizeof(W.a), alignof(Tribe));
+  const size_t end = alignUp(posT + tail, alignof(World));
+  if ((size_t)f.size() != end) {
+    Serial.printf("v%d save size %u, expected %u\n", ver, (unsigned)f.size(), (unsigned)end);
     return false;
   }
   f.seek(0);
-  if (f.read((uint8_t*)&W, keep) != keep) return false;
-  memset((uint8_t*)&W + keep, 0, sizeof(W) - keep);
-  Serial.println("migrated save v14 -> v15");
+  if (f.read((uint8_t*)&W, pre) != pre) return false;
+  memset(W.v, 0, sizeof(W.v));
+  const size_t vb = OLD_VILLAGERS * sizeof(Villager);
+  if (f.read((uint8_t*)W.v, vb) != vb) return false;
+  if (f.read((uint8_t*)W.a, sizeof(W.a)) != sizeof(W.a)) return false;
+  f.seek(posT);
+  if (f.read((uint8_t*)&W.t, tail) != tail) return false;
+  memset((uint8_t*)&W + fromT + tail, 0, sizeof(W) - fromT - tail);
+  Serial.printf("migrated save v%d -> v%u (room for %d villagers)\n", ver, (unsigned)WORLD_VERSION, MAX_VILLAGERS);
   return true;
 }
 static size_t oldTribeSize(size_t namePos) { return (namePos + 14 + alignof(Tribe) - 1) / alignof(Tribe) * alignof(Tribe); }
@@ -252,7 +261,7 @@ bool loadWorld() {
   f.read((uint8_t*)hdr, sizeof(hdr));
   if (hdr[0] == WORLD_MAGIC && hdr[1] >= 6 && hdr[1] < WORLD_VERSION) {
     int ver = (int)hdr[1];
-    bool ok = ver == 6 ? migrateV6(f) : (ver == 13 ? migrateV13(f) : (ver == 14 ? migrateV14(f) : migrateOld(f, ver)));
+    bool ok = ver == 6 ? migrateV6(f) : (ver >= 13 ? migrateV300(f, ver) : migrateOld(f, ver));
     f.close();
     if (!ok) {  // never lose an island: keep the old save aside before a new one is made
       LittleFS.remove("/world.bak");

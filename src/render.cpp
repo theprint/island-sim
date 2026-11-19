@@ -607,7 +607,7 @@ static void drawBorders(Canvas& c, int tx0, int ty0, int tx1, int ty1) {
 // =====================================================================================  drawables
 enum { K_TILE, K_VILL, K_ANIM };
 struct Drawable { int16_t key; uint8_t kind; uint16_t idx; };
-static Drawable dl[1600];
+static Drawable* dl;  // 1600 entries, on the heap (static RAM is full with the world)
 static int dlN;
 
 static int cmpDraw(const void* a, const void* b) {
@@ -627,6 +627,8 @@ static void animPos(const Animal& a, int* wx, int* wy) {
 
 static void buildDrawList(int tx0, int ty0, int tx1, int ty1) {
   dlN = 0;
+  if (!dl) dl = (Drawable*)malloc(1600 * sizeof(Drawable));
+  if (!dl) return;
   for (int ty = imax(0, ty0); ty <= imin(MAP_H - 1, ty1); ty++)
     for (int tx = imax(0, tx0); tx <= imin(MAP_W - 1, tx1); tx++) {
       const Tile& t = tileAt(tx, ty);

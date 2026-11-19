@@ -41,7 +41,8 @@ works, when you want to know.
   and trader, plus the specialists that discoveries and buildings unlock (doctor, surgeon, teacher, priest, herder,
   smith, soldier, scholar, guard, jailor, miller, baker, brewer, innkeeper, forester). Children play and help pick berries, and elders tell stories, which adds
   knowledge. Paths wear into the grass where people walk, so roads form on their own. Each villager has a purse
-  of personal wealth and, for some, a criminal record. Up to 300 people and 72 animals.
+  of personal wealth and, for some, a criminal record. Up to 400 people (a town grows to 80 by births) and 72
+  animals.
 - **Tribes** manage food, wood, stone, pelts and gold. They assign jobs, place and build tents, huts, stone houses,
   storehouses, wells, workshops, markets, temples, towers, barracks, libraries, bathhouses, jails, dungeons and
   guardhouses, and advance through the eras **Camp → Hamlet → Village → Town → City**. A tribe holds at most 80
@@ -534,8 +535,9 @@ put a resistor in series with the speaker (one leg of the speaker wire): 22 Ω r
 ## Persistence
 
 The world auto-saves to the ESP32's internal flash (LittleFS) every 5 minutes and resumes after a power cycle.
-No SD card is needed. Time does not pass while the board is unpowered. Saves from the two previous versions (v6
-and v7) are migrated automatically. If a save can't be read, it is kept as `/world.bak` rather than overwritten.
+No SD card is needed. Time does not pass while the board is unpowered. Saves from every earlier version (v6 on)
+are migrated automatically; the save is v16 (about 80 KB). If a save can't be read, it is kept as `/world.bak`
+rather than overwritten.
 
 ## Build & flash
 

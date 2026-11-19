@@ -19,7 +19,7 @@
 #define MAX_TRIBES 7                 // tile ownership has 3 bits: at most 7 (6 settlements + outlaw bands)
 #define MAX_SETTLEMENTS 6
 #define MAX_BANDS 2
-#define MAX_VILLAGERS 300
+#define MAX_VILLAGERS 400            // (saves before v16 held 300)
 #define MAX_BUILDINGS 250            // building index + 1 must fit a byte
 #define MAX_ANIMALS 72
 #define VPATH_MAX 40
@@ -283,7 +283,7 @@ struct House {
 };
 
 #define WORLD_MAGIC 0x4D575244u
-#define WORLD_VERSION 15u
+#define WORLD_VERSION 16u
 #define FAITH_MAX 20
 
 struct World {
