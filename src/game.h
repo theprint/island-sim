@@ -140,10 +140,13 @@ struct Villager {
   uint8_t served;     // days spent in captivity so far
   uint8_t purse;      // personal wealth: bribes, champions, pardons
   uint8_t notoriety;  // crimes on record; bandits: their gear
+  uint8_t house;      // noble or merchant house + 1 (0 = common folk)
+  uint8_t kinPad;
   uint16_t aux;       // trade/raid tribe, patient (villager), prey (animal), building
   uint16_t partner;   // spouse: villager index + 1
   uint16_t seed;
   uint16_t ageDays;
+  uint16_t mother, father;  // villager index + 1 (check with parentOf: slots get reused)
   uint8_t path[VPATH_MAX];
 };
 
@@ -252,9 +255,18 @@ inline bool isTown(int k);   // a living settlement (not an outlaw band)
 struct Chron { uint16_t day; uint8_t tribe; uint8_t x, y; char text[43]; };
 
 struct Settings { uint8_t speed, zoom, sound, bright, tour, pad[3]; };
+// a noble or merchant house: founded by a ruler or a fortune, carried on by the children
+#define MAX_HOUSES 24
+struct House {
+  char name[11];      // empty = free slot
+  uint8_t tribe;      // where it was founded
+  uint8_t honor;      // deeds and reigns (prestige also counts living members and their wealth)
+  uint8_t rulers;     // how many of its blood have held a throne
+  uint16_t founded;   // day
+};
 
 #define WORLD_MAGIC 0x4D575244u
-#define WORLD_VERSION 12u
+#define WORLD_VERSION 13u
 #define FAITH_MAX 20
 
 struct World {
@@ -275,8 +287,16 @@ struct World {
   Animal a[MAX_ANIMALS];
   Tribe t[MAX_TRIBES];
   Chron chron[CHRON_N];
+  // ---- families & dynasties
+  House houses[MAX_HOUSES];
+  uint8_t dynasty[MAX_TRIBES];  // the house (+1) that holds each town's throne
 };
 extern World W;
+inline bool houseAlive(int h) { return h >= 0 && h < MAX_HOUSES && W.houses[h].name[0]; }
+const Villager* parentOf(const Villager& c, bool mother);  // null if unknown, or the slot has been reused
+bool siblings(const Villager& a, const Villager& b);
+void makeHouseName(uint32_t seed, char* out);              // out >= 11 chars
+void foundRulingHouses();                                    // old saves: each sitting ruler founds a house
 inline bool isTown(int k) { return k >= 0 && k < MAX_TRIBES && W.t[k].alive && !W.t[k].outlaw; }
 inline bool isBand(int k) { return k >= 0 && k < MAX_TRIBES && W.t[k].alive && W.t[k].outlaw; }
 

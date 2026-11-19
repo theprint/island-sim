@@ -32,6 +32,15 @@ void makeBandName(uint16_t seed, char* out) {
   snprintf(out, 14, "%s %s", a[h % 11], b[(h >> 8) % 9]);
 }
 
+void makeHouseName(uint32_t seed, char* out) {
+  static const char* const a[] = {"Raven", "Ash", "Oak", "Grey", "Black", "Stone", "Wolf", "Thorn", "Hawk", "Elm",
+                                  "Frost", "Gold", "Briar", "Storm", "Red", "Hart", "Fern", "Dun", "Wynd", "Sel"};
+  static const char* const b[] = {"wood", "mere", "ford", "helm", "crest", "vale", "holt", "wick", "burn", "more",
+                                  "cliff", "hold", "brook", "well", "ton", "ley"};
+  uint32_t h = hash32(seed * 2654435761u + 17);
+  snprintf(out, 11, "%s%s", a[h % 20], b[(h >> 8) % 16]);
+}
+
 static const char* const vA[] = {"Ka", "Ri", "To", "El", "An", "Mo", "Sa", "Bri", "Du", "Tor", "Ul", "Fen", "Ida", "Ash",
                                  "Ny", "Os", "Ve", "Lu", "Har", "Ma", "Ro", "Si", "Gre", "Ev"};
 static const char* const vB[] = {"ra", "n", "lin", "ma", "rik", "ta", "ro", "li", "dan", "wyn", "na", "sa", "mir", "do",

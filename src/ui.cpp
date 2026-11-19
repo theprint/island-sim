@@ -591,10 +591,34 @@ static void drawTribeDetail(Canvas& c) {
     const Villager& L = W.v[T.leader - 1];
     char nm[12]; villagerName(L, nm);
     cvIcon(c, IC_PEOPLE, 4, y, C_ACCENT);
-    snprintf(b, sizeof(b), "%s %s, %d - leads as a %s", rulerTitle(k), nm, ageYears(L), traitName(T.trait));
+    snprintf(b, sizeof(b), "%s %s%s%s, %d - leads as a %s", rulerTitle(k), nm, houseAlive(L.house - 1) ? " " : "",
+             houseAlive(L.house - 1) ? W.houses[L.house - 1].name : "", ageYears(L), traitName(T.trait));
     cvText(c, 14, y, b, C_TEXT);
   } else cvText(c, 14, y, "No leader yet", C_DIM);
   y += 11;
+  // the houses of the town: the ruling one first, with how many of its blood live here
+  if (!T.outlaw) {
+    int dyn = W.dynasty[k] - 1, n = 0;
+    uint8_t cnt[MAX_HOUSES] = {0};
+    for (int i = 0; i < MAX_VILLAGERS; i++)
+      if (W.v[i].alive && W.v[i].tribe == k && W.v[i].house && W.v[i].house <= MAX_HOUSES && cnt[W.v[i].house - 1] < 255)
+        cnt[W.v[i].house - 1]++;
+    int lx = 14;
+    if (houseAlive(dyn)) {
+      snprintf(b, sizeof(b), "House %s rules (%d reign%s)", W.houses[dyn].name, W.houses[dyn].rulers,
+               W.houses[dyn].rulers == 1 ? "" : "s");
+      lx = cvText(c, lx, y, b, RGB565(230, 200, 120));
+      n++;
+    }
+    for (int h = 0; h < MAX_HOUSES; h++) {
+      if (h == dyn || !cnt[h] || !houseAlive(h)) continue;
+      snprintf(b, sizeof(b), "%s%s %d", n ? ", " : "Houses: ", W.houses[h].name, cnt[h]);
+      if (lx + textWidth(b) > SCREEN_W - 8) break;
+      lx = cvText(c, lx, y, b, C_DIM);
+      n++;
+    }
+    if (n) y += 11;
+  }
   // the realm
   {
     int vc = vassalCount(k);
@@ -886,11 +910,15 @@ static void drawFollowPanel(Canvas& c) {
     x = cvTextShadow(c, x, y + 4, b, C_ACCENT);
   }
   x = cvTextShadow(c, x, y + 4, nm, C_TEXT);
+  if (houseAlive(v.house - 1)) {  // the family name
+    snprintf(b, sizeof(b), " %s", W.houses[v.house - 1].name);
+    x = cvTextShadow(c, x, y + 4, b, RGB565(230, 200, 120));
+  }
   snprintf(b, sizeof(b), " %d, %s%s", ageYears(v), (v.job != J_CHILD && v.ageDays < ADULT_DAYS) ? "young " : "",
            jobName(v.job));
   x = cvText(c, x, y + 4, b, C_DIM);
   snprintf(b, sizeof(b), " of %s", W.t[v.tribe].name);
-  cvText(c, x, y + 4, b, tribeColor(v.tribe));
+  if (x + textWidth(b) < SCREEN_W - 24) cvText(c, x, y + 4, b, tribeColor(v.tribe));
   villagerActivity(v, b, sizeof(b));
   cvTextShadow(c, 24, y + 15, b, C_ACCENT);
   if (v.partner && W.v[v.partner - 1].alive) {  // spouse
@@ -931,6 +959,14 @@ static void drawFollowPanel(Canvas& c) {
   } else if (v.alive && v.job == J_SCHOLAR) {
     snprintf(b, sizeof(b), "  loves %s", fieldName(interestOf(v)));
     cvText(c, x, y + 38, b, RGB565(140, 210, 255));
+  } else if (v.alive && v.ageDays < ADULT_DAYS && (parentOf(v, true) || parentOf(v, false))) {  // a child: whose?
+    const Villager* mo = parentOf(v, true);
+    const Villager* fa = parentOf(v, false);
+    char a[12] = "", d[12] = "";
+    if (mo) villagerName(*mo, a);
+    if (fa) villagerName(*fa, d);
+    snprintf(b, sizeof(b), "  child of %s%s%s", a, mo && fa ? " & " : "", d);
+    cvText(c, x, y + 38, b, C_DIM);
   } else if (v.alive) {
     static const uint8_t jobs[] = {J_FARMER, J_WOOD, J_MINER, J_BUILDER, J_FISHER, J_HUNTER, J_TRADER,
                                    J_DOCTOR, J_SURGEON, J_TEACHER, J_PRIEST, J_HERDER, J_SMITH, J_SOLDIER, J_SCHOLAR,

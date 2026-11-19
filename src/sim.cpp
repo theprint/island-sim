@@ -547,6 +547,7 @@ void printDeathTally() {
   Serial.printf(" other %u\n", deathTally[NCAUSE]);
 }
 
+static void bequeath(int vi);
 static void killVillager(int i, const char* cause) {
   Villager& v = W.v[i];
   if (!v.alive) return;
@@ -559,6 +560,7 @@ static void killVillager(int i, const char* cause) {
   Tribe& T = W.t[v.tribe];
   char nm[12]; villagerName(v, nm);
   int age = ageYears(v);
+  bequeath(i);  // the purse passes to the family
   v.alive = 0;
   if (v.partner) { Villager& p = W.v[v.partner - 1]; if (p.partner == i + 1) p.partner = 0; v.partner = 0; }  // widowed
   T.deaths++; W.totalDeaths++;
@@ -2296,6 +2298,7 @@ int foundTribe(int x, int y, int parent, int settlers, bool withCamp) {
   if (towns >= MAX_SETTLEMENTS) return -1;
   for (int i = 0; i < MAX_TRIBES; i++) if (!W.t[i].alive) { k = i; break; }
   if (k < 0) return -1;
+  W.dynasty[k] = 0;  // a new town in an old slot: no throne yet
   // pick an unused colour
   bool used[NUM_COLORS] = {0};
   for (int i = 0; i < MAX_TRIBES; i++) if (isTown(i)) used[W.t[i].color % NUM_COLORS] = true;
@@ -2382,6 +2385,7 @@ static void tribeDies(int k, bool quietly = false) {
   T.alive = 0;
   T.liege = 0;
   T.outlaw = 0;
+  W.dynasty[k] = 0;  // the throne goes with the town
   T.duelA = T.duelB = T.duelFor = 0;
   for (int i = 0; i < MAX_TRIBES; i++) {
     W.rel[k][i] = W.rel[i][k] = 0;
@@ -3087,25 +3091,226 @@ static void infect(Villager& v) {
   v.flags |= VF_SICK; v.sickDays = 0;
 }
 
+// =====================================================================================  families & dynasties
+// Parents are slot references: a parent is checked to still be the same person (older than the child by a
+// generation, and the right sex) since a dead villager's slot is eventually reused.
+const Villager* parentOf(const Villager& c, bool mother) {
+  uint16_t p = mother ? c.mother : c.father;
+  if (!p || p > MAX_VILLAGERS) return nullptr;
+  const Villager& v = W.v[p - 1];
+  if (v.ageDays < c.ageDays + YEARS(14) || ((v.flags & VF_FEMALE) != 0) != mother) return nullptr;
+  return &v;
+}
+bool siblings(const Villager& a, const Villager& b) {
+  if (&a == &b) return false;
+  const Villager* am = parentOf(a, true);
+  const Villager* af = parentOf(a, false);
+  return (am && am == parentOf(b, true)) || (af && af == parentOf(b, false));
+}
+static bool parentChild(const Villager& a, const Villager& b) {
+  return parentOf(a, true) == &b || parentOf(a, false) == &b || parentOf(b, true) == &a || parentOf(b, false) == &a;
+}
+// a house's standing: its deeds and reigns, how many of its blood are living, and their wealth
+static int housePrestige(int h) {
+  if (!houseAlive(h)) return 0;
+  int members = 0, wealth = 0;
+  for (int i = 0; i < MAX_VILLAGERS; i++) {
+    const Villager& v = W.v[i];
+    if (v.alive && v.house == h + 1) { members++; wealth += v.purse; }
+  }
+  return W.houses[h].honor + W.houses[h].rulers * 5 + members * 3 + wealth / 40;
+}
+static int foundHouse(const Villager& v, int k) {
+  int h = -1;
+  for (int i = 0; i < MAX_HOUSES; i++) if (!W.houses[i].name[0]) { h = i; break; }
+  if (h < 0) return -1;
+  House& H = W.houses[h];
+  for (int tries = 0; tries < 8; tries++) {  // a name nobody else bears
+    makeHouseName(v.seed * 131u + W.tick + tries * 977u, H.name);
+    bool dup = false;
+    for (int j = 0; j < MAX_HOUSES; j++) if (j != h && W.houses[j].name[0] && !strcmp(W.houses[j].name, H.name)) dup = true;
+    if (!dup) break;
+  }
+  H.tribe = (uint8_t)k; H.honor = 10; H.rulers = 0; H.founded = (uint16_t)curDay();
+  return h;
+}
+// the founder's household (spouse and children without a house of their own) takes the name too
+static void bringInFamily(int vi, int h) {
+  Villager& f = W.v[vi];
+  f.house = h + 1;
+  if (f.partner) { Villager& p = W.v[f.partner - 1]; if (p.alive && !p.house) p.house = h + 1; }
+  for (int i = 0; i < MAX_VILLAGERS; i++) {
+    Villager& c = W.v[i];
+    if (c.alive && !c.house && (parentOf(c, true) == &f || parentOf(c, false) == &f)) c.house = h + 1;
+  }
+}
+// old saves: each sitting ruler founds a house; their spouse and the children under their roof join it
+void foundRulingHouses() {
+  for (int k = 0; k < MAX_TRIBES; k++) {
+    Tribe& T = W.t[k];
+    if (!T.alive || T.outlaw || !T.leader) continue;
+    Villager& L = W.v[T.leader - 1];
+    if (!L.alive || L.house) continue;
+    int h = foundHouse(L, k);
+    if (h < 0) continue;
+    L.house = h + 1;
+    if (L.partner && W.v[L.partner - 1].alive) W.v[L.partner - 1].house = h + 1;
+    for (int i = 0; i < MAX_VILLAGERS; i++) {
+      Villager& c = W.v[i];
+      if (c.alive && c.tribe == k && L.home && c.home == L.home && c.ageDays + YEARS(16) <= L.ageDays) c.house = h + 1;
+    }
+    W.houses[h].rulers = 1;
+    W.dynasty[k] = h + 1;
+    char nm[12]; villagerName(L, nm);
+    chronicle(k, T.cx, T.cy, "%s's line becomes House %s", nm, W.houses[h].name);
+  }
+}
+// a death: the purse passes to the spouse and children, or to the town if there's no one
+static void bequeath(int vi) {
+  Villager& v = W.v[vi];
+  int purse = v.purse;
+  v.purse = 0;
+  if (!purse) return;
+  Villager* sp = v.partner && W.v[v.partner - 1].alive ? &W.v[v.partner - 1] : nullptr;
+  int kids[8], n = 0;
+  for (int i = 0; i < MAX_VILLAGERS && n < 8; i++) {
+    const Villager& c = W.v[i];
+    if (c.alive && i != vi && (parentOf(c, true) == &v || parentOf(c, false) == &v)) kids[n++] = i;
+  }
+  if (sp) { int half = n ? purse / 2 : purse; sp->purse = (uint8_t)imin(255, sp->purse + half); purse -= half; }
+  for (int j = 0; j < n && purse > 0; j++) {
+    int share = purse / (n - j);
+    W.v[kids[j]].purse = (uint8_t)imin(255, W.v[kids[j]].purse + share);
+    purse -= share;
+  }
+  if (purse > 0 && v.tribe < MAX_TRIBES) W.t[v.tribe].gold = imin(60000, W.t[v.tribe].gold + purse);
+}
+// a newborn: lineage from both parents, the house of whichever parent's house stands higher
+static void newbornLineage(Villager& c, int mi, int di) {
+  c.mother = mi + 1; c.father = di + 1;
+  int mh = W.v[mi].house - 1, dh = W.v[di].house - 1;
+  if (houseAlive(mh) && houseAlive(dh)) c.house = (housePrestige(mh) > housePrestige(dh) ? mh : dh) + 1;
+  else if (houseAlive(dh)) c.house = dh + 1;
+  else if (houseAlive(mh)) c.house = mh + 1;
+  int h = c.house - 1;
+  if (houseAlive(h) && W.houses[h].honor < 250 && rndi(3) == 0) W.houses[h].honor++;  // a growing line
+}
+// houses die out; the newly rich found merchant houses
+static void housesDaily() {
+  uint8_t members[MAX_HOUSES] = {0};
+  for (int i = 0; i < MAX_VILLAGERS; i++) {
+    const Villager& v = W.v[i];
+    if (v.alive && v.house && v.house <= MAX_HOUSES && members[v.house - 1] < 255) members[v.house - 1]++;
+  }
+  for (int h = 0; h < MAX_HOUSES; h++) {
+    if (!W.houses[h].name[0] || members[h]) continue;
+    int k = W.houses[h].tribe < MAX_TRIBES ? W.houses[h].tribe : -1;
+    chronicle(k, k >= 0 ? W.t[k].cx : MAP_W / 2, k >= 0 ? W.t[k].cy : MAP_H / 2, "House %s is no more", W.houses[h].name);
+    memset(&W.houses[h], 0, sizeof(House));
+    for (int t = 0; t < MAX_TRIBES; t++) if (W.dynasty[t] == h + 1) W.dynasty[t] = 0;
+  }
+  // a great fortune (trade, gold, office) founds a merchant house: a few per town, and room is kept for royal lines
+  int freeSlots = 0, perTown[MAX_TRIBES] = {0};
+  for (int h = 0; h < MAX_HOUSES; h++) {
+    if (!W.houses[h].name[0]) { freeSlots++; continue; }
+    bool royal = W.houses[h].rulers > 0;
+    if (!royal && W.houses[h].tribe < MAX_TRIBES) perTown[W.houses[h].tribe]++;
+  }
+  if (freeSlots <= 8) return;
+  for (int i = 0; i < MAX_VILLAGERS; i++) {
+    Villager& v = W.v[i];
+    if (!v.alive || v.house || v.purse < 220 || v.ageDays < ADULT_DAYS || !isTown(v.tribe) || W.t[v.tribe].era < 2 ||
+        perTown[v.tribe] >= 3 || !chance(15))
+      continue;
+    int h = foundHouse(v, v.tribe);
+    if (h < 0) return;
+    bringInFamily(i, h);
+    char nm[12]; villagerName(v, nm);
+    chronicle(v.tribe, v.x, v.y, "The merchant House %s rises", W.houses[h].name);
+    perTown[v.tribe]++;
+    if (--freeSlots <= 8) return;
+  }
+}
+
 // ---- leaders
+static void enthrone(int k, int best, bool succession);
 static void updateLeader(int k) {
   Tribe& T = W.t[k];
   if (T.leader) {
     const Villager& L = W.v[T.leader - 1];
     if (!L.alive || L.tribe != k) T.leader = 0;
   }
-  if (T.leader) return;
+  int dyn = W.dynasty[k] ? W.dynasty[k] - 1 : -1;
+  if (!houseAlive(dyn)) dyn = -1;
+  if (T.leader) {
+    // a hated ruler may be overthrown by the strongest rival house
+    Villager& L = W.v[T.leader - 1];
+    if (T.era < 2 || T.happiness >= 30 || !chance(40)) return;
+    int ruling = L.house ? housePrestige(L.house - 1) : 0, rival = -1, rs = ruling + 10;
+    for (int i = 0; i < MAX_VILLAGERS; i++) {
+      const Villager& v = W.v[i];
+      if (!v.alive || v.tribe != k || !v.house || v.house == L.house || v.ageDays < YEARS(18) || unavailable(v)) continue;
+      if (!(hasPers(v, PT_CHARMING) || hasPers(v, PT_SOCIOPATH) || hasPers(v, PT_RESTLESS) || hasPers(v, PT_BRAVE))) continue;
+      int s = housePrestige(v.house - 1) + rndi(10);
+      if (s > rs) { rs = s; rival = i; }
+    }
+    if (rival < 0) return;
+    chronicle(k, T.cx, T.cy, "House %s seizes %s", W.houses[W.v[rival].house - 1].name, T.name);
+    if (L.house) W.houses[L.house - 1].honor = (uint8_t)imax(0, W.houses[L.house - 1].honor - 10);
+    T.happiness = (uint8_t)imin(100, T.happiness + 10);  // a fresh start
+    T.leader = 0;
+    enthrone(k, rival, false);
+    return;
+  }
+  // succession: from a Village on, the throne passes down the ruling house (the eldest of its blood)
   int best = -1, bs = -1;
-  for (int i = 0; i < MAX_VILLAGERS; i++) {
-    const Villager& v = W.v[i];
-    if (!v.alive || v.tribe != k || v.ageDays < YEARS(18) || unavailable(v)) continue;
-    int s = imin(ageYears(v), 55) + v.edu / 3 + rndi(15) + (hasPers(v, PT_CHARMING) ? 15 : 0) +
-            (hasPers(v, PT_BRAVE) || hasPers(v, PT_CLEVER) ? 6 : 0) - (hasPers(v, PT_LAZY) ? 10 : 0);
-    if (s > bs) { bs = s; best = i; }
+  bool heir = false;
+  if (dyn >= 0 && T.era >= 2) {
+    for (int i = 0; i < MAX_VILLAGERS; i++) {
+      const Villager& v = W.v[i];
+      if (!v.alive || v.tribe != k || v.house != dyn + 1 || v.ageDays < YEARS(16) || unavailable(v)) continue;
+      int s = imin(ageYears(v), 60) * 2 + (v.mother || v.father ? 20 : 0) + rndi(6);  // born to the house, not married in
+      if (s > bs) { bs = s; best = i; }
+    }
+    heir = best >= 0;
+  }
+  if (!heir) {  // the people choose; a great house's name counts for something
+    for (int i = 0; i < MAX_VILLAGERS; i++) {
+      const Villager& v = W.v[i];
+      if (!v.alive || v.tribe != k || v.ageDays < YEARS(18) || unavailable(v)) continue;
+      int s = imin(ageYears(v), 55) + v.edu / 3 + rndi(15) + (hasPers(v, PT_CHARMING) ? 15 : 0) +
+              (hasPers(v, PT_BRAVE) || hasPers(v, PT_CLEVER) ? 6 : 0) - (hasPers(v, PT_LAZY) ? 10 : 0) +
+              (v.house ? imin(20, housePrestige(v.house - 1) / 5) : 0);
+      if (s > bs) { bs = s; best = i; }
+    }
   }
   if (best < 0) return;
+  if (!heir && dyn >= 0 && W.v[best].house != dyn + 1)
+    chronicle(k, T.cx, T.cy, "House %s falls in %s", W.houses[dyn].name, T.name);
+  enthrone(k, best, heir);
+}
+static void enthrone(int k, int best, bool succession) {
+  Tribe& T = W.t[k];
   Villager& L = W.v[best];
   T.leader = best + 1;
+  // a new ruler without a name founds a house (from a Hamlet on)
+  if (!L.house && T.era >= 1) {
+    int h = foundHouse(L, k);
+    if (h >= 0) {
+      bringInFamily(best, h);
+      chronicle(k, T.cx, T.cy, "House %s rises in %s", W.houses[h].name, T.name);
+    }
+  }
+  if (L.house) {
+    House& H = W.houses[L.house - 1];
+    if (H.rulers < 255) H.rulers++;
+    H.honor = (uint8_t)imin(250, H.honor + 5);
+    W.dynasty[k] = L.house;
+    if (succession) {
+      char nm[12]; villagerName(L, nm);
+      chronicle(k, T.cx, T.cy, "%s %s %s succeeds", rulerTitle(k), nm, H.name);
+    }
+  }
   // the chief's style follows from their personality
   static const int8_t styleOf[PT_COUNT] = {TR_HEALER, TR_TRADER, TR_BUILDER, TR_SCHOLAR, TR_PIOUS, TR_HOTHEAD, -1, TR_BUILDER,
                                            TR_TRADER, TR_HOTHEAD, TR_TRADER, TR_SCHOLAR, -1, -1, TR_HOTHEAD, -1,
@@ -3115,7 +3320,7 @@ static void updateLeader(int k) {
   T.trait = s1 >= 0 && (s2 < 0 || rndi(2)) ? s1 : (s2 >= 0 ? s2 : (int)(hash32(L.seed * 7u + 11u) % TR_COUNT));
   char nm[12]; villagerName(L, nm);
   if (W.crown == k + 1) chronicle(k, L.x, L.y, "Long live %s %s of the island!", rulerTitle(k), nm);
-  else chronicle(k, L.x, L.y, "%s (%s) is %s of %s", nm, traitName(T.trait), rulerTitle(k), T.name);
+  else if (!succession) chronicle(k, L.x, L.y, "%s (%s) is %s of %s", nm, traitName(T.trait), rulerTitle(k), T.name);
 }
 
 // ---- research
@@ -3302,15 +3507,26 @@ static void pairUp(int k) {
       if (!m.alive || m.tribe != k || (m.flags & VF_FEMALE) || m.partner || inCustody(m) || m.ageDays < YEARS(16) || m.ageDays > YEARS(55) ||
           m.state == S_MIGRATE)
         continue;
+      if (siblings(f, m) || parentChild(f, m)) continue;  // not within the family
       int c = compat(f, m) * 4 + rndi(4);
+      if (f.house && m.house && f.house != m.house) c += 6;  // a match between two houses: an alliance
       if (c > bc) { bc = c; best = j; }
     }
     if (best < 0 || bc < 0) continue;  // nobody they can stand
     Villager& m = W.v[best];
     f.partner = best + 1; m.partner = i + 1;
-    if (g_follow == i || g_follow == best) {
+    // whoever has no house marries into the other's
+    if (!f.house && houseAlive(m.house - 1)) f.house = m.house;
+    else if (!m.house && houseAlive(f.house - 1)) m.house = f.house;
+    const Tribe& T = W.t[k];
+    bool royal = (T.leader == i + 1 || T.leader == best + 1) ||
+                 (T.leader && (parentOf(f, true) == &W.v[T.leader - 1] || parentOf(f, false) == &W.v[T.leader - 1] ||
+                               parentOf(m, true) == &W.v[T.leader - 1] || parentOf(m, false) == &W.v[T.leader - 1]));
+    if (g_follow == i || g_follow == best || (royal && f.house && m.house && f.house != m.house)) {
       char a[12], b[12]; villagerName(f, a); villagerName(m, b);
-      chronicle(k, f.x, f.y, "%s and %s of %s wed", a, b, W.t[k].name);
+      if (royal && f.house && m.house && f.house != m.house)
+        chronicle(k, f.x, f.y, "Houses %s & %s wed", W.houses[f.house - 1].name, W.houses[m.house - 1].name);
+      else chronicle(k, f.x, f.y, "%s and %s of %s wed", a, b, W.t[k].name);
     }
     if (tileOnScreen(f.x, f.y)) fxTile(FX_HEART, f.x, f.y);
   }
@@ -3746,6 +3962,7 @@ static bool imprison(int vi, int k, int days) {
   releaseTarget(v);
   if (v.carryAmt) { deposit(W.t[v.tribe], v.carry, v.carryAmt); v.carryAmt = 0; }
   if (W.t[v.tribe].leader == vi + 1) W.t[v.tribe].leader = 0;  // a jailed ruler rules no more
+  if (houseAlive(v.house - 1)) W.houses[v.house - 1].honor = (uint8_t)imax(0, W.houses[v.house - 1].honor - 4);  // a stain on the name
   v.tribe = k;
   v.flags = (v.flags | VF_JAILED | VF_HIDDEN) & ~VF_CAPTIVE;
   v.state = S_JAILED; v.home = jb + 1; v.job = J_NONE; v.task = 0; v.aux2 = 0;
@@ -4513,6 +4730,7 @@ static void bearAttack(Animal& a, int vi) {
     a.alive = 0;
     T.food = imin(30000, T.food + 10); T.pelts += 2;
     chronicle(v.tribe, v.x, v.y, "%s killed a bear", nm);
+    if (houseAlive(v.house - 1)) W.houses[v.house - 1].honor = (uint8_t)imin(250, W.houses[v.house - 1].honor + 6);
     return;
   }
   if (grown && tough && chance(250)) {  // stood their ground, bloodied: the bear lumbers off
@@ -4931,6 +5149,7 @@ static void tribeDaily(int k) {
       int b = spawnVillager(k, m.x, m.y, 0);
       if (b < 0) break;
       rollTraits(W.v[b], &m, &d);
+      newbornLineage(W.v[b], mi, m.partner - 1);
       W.v[b].state = S_SLEEP; W.v[b].flags |= VF_HIDDEN;
       born++; T.births++; W.totalBirths++;
       if (tileOnScreen(m.x, m.y)) { fxTile(FX_HEART, m.x, m.y); sfx(SFX_BIRTH); }
@@ -5487,6 +5706,7 @@ static void dailyUpdate() {
   tribeCounts();
   for (int k = 0; k < MAX_TRIBES; k++) tribeDaily(k);
   crownDaily();
+  housesDaily();
   bountyDaily();
   recomputeTerritory();
   // relations drift toward mild friendliness

@@ -235,6 +235,18 @@ static void printStats() {
         stumps += W.tiles[i].res < 40;
       }
     Serial.printf("  forest %d tiles: %d mature, %d stumps\n", forest, mature, stumps);
+    // houses: name, town founded in, living members, honor, reigns (* = holds a throne)
+    Serial.print("  houses:");
+    for (int h = 0; h < MAX_HOUSES; h++) {
+      if (!W.houses[h].name[0]) continue;
+      int n = 0;
+      for (int i = 0; i < MAX_VILLAGERS; i++) n += W.v[i].alive && W.v[i].house == h + 1;
+      bool rules = false;
+      for (int k = 0; k < MAX_TRIBES; k++) rules |= W.dynasty[k] == h + 1 && W.t[k].alive;
+      Serial.printf(" %s%s[%d m%d h%d r%d]", rules ? "*" : "", W.houses[h].name, W.houses[h].tribe, n, W.houses[h].honor,
+                    W.houses[h].rulers);
+    }
+    Serial.println();
   }
   for (int k = 0; k < MAX_TRIBES; k++) {
     const Tribe& T = W.t[k];

@@ -1,4 +1,4 @@
-// World persistence on the internal flash (LittleFS). The SD card is not needed.
+﻿// World persistence on the internal flash (LittleFS). The SD card is not needed.
 #include <Arduino.h>
 #include <LittleFS.h>
 #include "game.h"
@@ -116,80 +116,68 @@ static bool migrateV6(File& f) {
   Serial.println("migrated save v6 -> v7");
   return true;
 }
-// ---- v7 -> v8: tribes gained an infamy byte. Streamed (no second copy of the world in memory):
-// everything before the tribes and after them is unchanged.
-static bool migrateV7(File& f) {
-  const size_t tribe7 = offsetof(Tribe, infamy) + 14;                    // old Tribe: no infamy, name right after cells
-  const size_t tribe7Aligned = (tribe7 + alignof(Tribe) - 1) / alignof(Tribe) * alignof(Tribe);
-  const size_t pre = offsetof(World, t), post = sizeof(World) - offsetof(World, chron);
-  if ((size_t)f.size() != pre + tribe7Aligned * MAX_TRIBES + post) {
-    Serial.printf("v7 save size %u unexpected\n", (unsigned)f.size());
+// ---- v7..v12: streamed (no second copy of the world in memory). Everything before the villagers is unchanged;
+// the villagers are in the v12 layout (no lineage yet); the tribes are in the layout of their version: `prefix`
+// bytes that match today's Tribe, then the name at `namePos`; and the houses at the end are new.
+struct Villager12 {
+  uint8_t alive, tribe, flags, job, state;
+  uint8_t x, y, nx, ny, sub;
+  uint8_t tx, ty;
+  uint8_t carry, carryAmt;
+  uint8_t health, hunger;
+  uint8_t home, timer, sickDays, aux2, pathLen, pathPos, stuck, task, edu;
+  uint8_t pers[2];
+  uint8_t cold, sentence, served, purse, notoriety;
+  uint16_t aux, partner, seed, ageDays;
+  uint8_t path[VPATH_MAX];
+};
+static bool migrateStream(File& f, int ver, size_t prefix, size_t namePos, size_t tribeSize) {
+  const size_t pre = offsetof(World, v);
+  const size_t posA = pre + MAX_VILLAGERS * sizeof(Villager12);
+  const size_t posT0 = posA + sizeof(W.a);
+  const size_t posT = (posT0 + alignof(Tribe) - 1) / alignof(Tribe) * alignof(Tribe);
+  size_t end = posT + tribeSize * MAX_TRIBES + sizeof(W.chron);
+  end = (end + alignof(World) - 1) / alignof(World) * alignof(World);
+  if ((size_t)f.size() != end) {
+    Serial.printf("v%d save size %u, expected %u\n", ver, (unsigned)f.size(), (unsigned)end);
     return false;
   }
   f.seek(0);
   if (f.read((uint8_t*)&W, pre) != pre) return false;
-  for (int k = 0; k < MAX_TRIBES; k++) {
-    uint8_t buf[sizeof(Tribe) + 8];
-    if (f.read(buf, tribe7Aligned) != tribe7Aligned) return false;
-    Tribe& d = W.t[k];
+  for (int i = 0; i < MAX_VILLAGERS; i++) {
+    Villager12 s;
+    if (f.read((uint8_t*)&s, sizeof(s)) != sizeof(s)) return false;
+    Villager& d = W.v[i];
     memset(&d, 0, sizeof(d));
-    memcpy(&d, buf, offsetof(Tribe, infamy));
-    memcpy(d.name, buf + offsetof(Tribe, infamy), sizeof(d.name));
+    memcpy(&d, &s, offsetof(Villager12, notoriety) + 1);  // identical leading fields
+    d.aux = s.aux; d.partner = s.partner; d.seed = s.seed; d.ageDays = s.ageDays;
+    memcpy(d.path, s.path, VPATH_MAX);
   }
-  if (f.read((uint8_t*)&W + offsetof(World, chron), post) != post) return false;
-  W.version = WORLD_VERSION;
-  Serial.println("migrated save v7 -> v8");
-  return true;
-}
-
-// ---- v9 -> v10: tribes gained the larder (grain, vegetables, fruit, barley, hops, flour, ale, wine) and a diet.
-// The new fields sit just before the name, so this streams like the v7 migration.
-static bool migrateV9(File& f) {
-  // in v9 the name came straight after infamy (no padding); in v10 the int16 larder (after a pad byte) sits between
-  const size_t prefix = offsetof(Tribe, infamy) + 1;
-  const size_t tribe9 = (prefix + 14 + alignof(Tribe) - 1) / alignof(Tribe) * alignof(Tribe);
-  const size_t pre = offsetof(World, t), post = sizeof(World) - offsetof(World, chron);
-  if ((size_t)f.size() != pre + tribe9 * MAX_TRIBES + post) {
-    Serial.printf("v9 save size %u unexpected\n", (unsigned)f.size());
-    return false;
-  }
-  f.seek(0);
-  if (f.read((uint8_t*)&W, pre) != pre) return false;
+  if (f.read((uint8_t*)W.a, sizeof(W.a)) != sizeof(W.a)) return false;
+  f.seek(posT);
   for (int k = 0; k < MAX_TRIBES; k++) {
     uint8_t buf[sizeof(Tribe) + 8];
-    if (f.read(buf, tribe9) != tribe9) return false;
-    Tribe& d = W.t[k];
-    memset(&d, 0, sizeof(d));
-    memcpy(&d, buf, prefix);
-    memcpy(d.name, buf + prefix, sizeof(d.name));
-  }
-  if (f.read((uint8_t*)&W + offsetof(World, chron), post) != post) return false;
-  Serial.println("migrated save v9 -> v10");
-  return true;
-}
-// ---- v10/v11 -> v12: tribes gained an iron store, just before the name (streamed like the others)
-static bool migrateV11(File& f) {
-  const size_t prefix = offsetof(Tribe, iron);  // in v11 the name sat exactly where iron is now
-  const size_t tribe11 = (prefix + 14 + alignof(Tribe) - 1) / alignof(Tribe) * alignof(Tribe);
-  const size_t pre = offsetof(World, t), post = sizeof(World) - offsetof(World, chron);
-  if ((size_t)f.size() != pre + tribe11 * MAX_TRIBES + post) {
-    Serial.printf("v11 save size %u unexpected\n", (unsigned)f.size());
-    return false;
-  }
-  f.seek(0);
-  if (f.read((uint8_t*)&W, pre) != pre) return false;
-  for (int k = 0; k < MAX_TRIBES; k++) {
-    uint8_t buf[sizeof(Tribe) + 8];
-    if (f.read(buf, tribe11) != tribe11) return false;
+    if (tribeSize > sizeof(buf) || f.read(buf, tribeSize) != tribeSize) return false;
     Tribe& d = W.t[k];
     memset(&d, 0, sizeof(d));
     memcpy(&d, buf, prefix);
-    memcpy(d.name, buf + prefix, sizeof(d.name));
-    if (d.alive && !d.outlaw) d.iron = 10 + d.era * 5;  // the tools and blades they already had
+    memcpy(d.name, buf + namePos, sizeof(d.name));
+    if (ver <= 11 && d.alive && !d.outlaw) d.iron = 10 + d.era * 5;  // the tools and blades they already had
   }
-  if (f.read((uint8_t*)&W + offsetof(World, chron), post) != post) return false;
-  Serial.println("migrated save v11 -> v12");
+  if (f.read((uint8_t*)W.chron, sizeof(W.chron)) != sizeof(W.chron)) return false;
+  memset(W.houses, 0, sizeof(W.houses));
+  memset(W.dynasty, 0, sizeof(W.dynasty));
+  Serial.printf("migrated save v%d -> v%u\n", ver, (unsigned)WORLD_VERSION);
   return true;
+}
+static size_t oldTribeSize(size_t namePos) { return (namePos + 14 + alignof(Tribe) - 1) / alignof(Tribe) * alignof(Tribe); }
+static bool migrateOld(File& f, int ver) {
+  size_t prefix, namePos;
+  if (ver == 7) { prefix = offsetof(Tribe, infamy); namePos = prefix; }            // before infamy
+  else if (ver <= 9) { prefix = offsetof(Tribe, infamy) + 1; namePos = prefix; }   // before the larder
+  else if (ver <= 11) { prefix = offsetof(Tribe, iron); namePos = prefix; }        // before iron
+  else return migrateStream(f, ver, offsetof(Tribe, name), offsetof(Tribe, name), sizeof(Tribe));  // v12: tribes as today
+  return migrateStream(f, ver, prefix, namePos, oldTribeSize(namePos));
 }
 
 // fields from before crops existed: call them wheat on good soil
@@ -235,11 +223,9 @@ bool loadWorld() {
   if (!f) return false;
   uint32_t hdr[2];
   f.read((uint8_t*)hdr, sizeof(hdr));
-  if (hdr[0] == WORLD_MAGIC && hdr[1] >= 6 && hdr[1] <= 9) {
-    bool ok;
-    if (hdr[1] == 6) ok = migrateV6(f);
-    else if (hdr[1] == 7) ok = migrateV7(f);
-    else ok = migrateV9(f);  // v8 and v9 share a layout (v8 just has the old calendar)
+  if (hdr[0] == WORLD_MAGIC && hdr[1] >= 6 && hdr[1] < WORLD_VERSION) {
+    int ver = (int)hdr[1];
+    bool ok = ver == 6 ? migrateV6(f) : migrateOld(f, ver);
     f.close();
     if (!ok) {  // never lose an island: keep the old save aside before a new one is made
       LittleFS.remove("/world.bak");
@@ -247,22 +233,10 @@ bool loadWorld() {
       Serial.println("migration failed; old save kept as /world.bak");
       return false;
     }
-    if (hdr[1] <= 8) rescaleCalendar();
-    initFields();
-    youngTraits();
-    W.version = WORLD_VERSION;
-    return true;
-  }
-  if (hdr[0] == WORLD_MAGIC && (hdr[1] == 10 || hdr[1] == 11)) {  // v10 and v11 share a layout
-    bool ok = migrateV11(f);
-    f.close();
-    if (!ok) {
-      LittleFS.remove("/world.bak");
-      LittleFS.rename(path, "/world.bak");
-      Serial.println("migration failed; old save kept as /world.bak");
-      return false;
-    }
-    if (hdr[1] == 10) youngTraits();
+    if (ver <= 8) rescaleCalendar();   // 12-day seasons
+    if (ver <= 9) initFields();        // crops
+    if (ver <= 10) youngTraits();      // upbringing
+    foundRulingHouses();               // families & dynasties
     W.version = WORLD_VERSION;
     return true;
   }

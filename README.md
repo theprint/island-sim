@@ -111,6 +111,20 @@ works, when you want to know.
   until their second trait forms.
 
   The leader's style (Trader, Builder, Hothead, Healer, Scholar or Pious) comes from their own traits.
+
+  **Families & dynasties**:
+  - **Lineage**: every child knows its mother and father. Nobody marries a parent, child or sibling. The follow
+    panel shows a child's parents and everyone's family name.
+  - **Houses**: a new ruler (from a Hamlet on) founds a noble house; a villager who amasses a great fortune
+    founds a merchant house (a few per town). Children take the house of whichever parent's house stands higher;
+    a spouse without a house marries into the other's. Two houses joined by a ruler's wedding make the chronicle.
+  - **Prestige**: reigns, deeds (killing a bear) and a growing line add honour; a member in jail stains the name.
+    Living members and their wealth count too.
+  - **Inheritance**: when someone dies, their purse passes to their spouse and children (or to the town).
+  - **Succession**: from a Village on, the throne passes down the ruling house: the eldest of its blood takes
+    it. If the line has no adult left, the people choose, and a great house's name helps. A hated ruler (happiness
+    under 30) can be overthrown by the strongest rival house. Houses with no one left die out.
+  - The tribe detail screen shows the ruling house (and how many reigns) and the town's other houses.
 - **Castaways**: tribeless strangers in plain clothes wash up on lonely beaches and make the long trek inland to a
   tribe with room. They favour small or struggling tribes, and bring the sex a dying tribe lacks. When the island
   is crowded, only struggling tribes get them.

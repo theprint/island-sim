@@ -15,7 +15,7 @@ Ideas to consider later. Not prioritized.
   (Today wolves already flee groups and armed people, and bears leave groups alone.)
 
 ## From earlier discussions
-- Families & dynasties (lineage, noble houses, inheritance, succession)
+- Dynasties, more: feuds between houses, regents for child heirs, claims on a liege's throne
 - A History screen (population graph and key events per tribe; the full chronicle on the SD card)
 - Faith depth (orders, cults, heresy) or learning (universities)
 - Peasant revolts and royal decrees
