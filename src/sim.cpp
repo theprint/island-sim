@@ -19,6 +19,7 @@ static void joinBand(int vi, int band);
 static bool turnOutlaw(int k, bool exodus);
 static int chooseBand(const Villager& v, bool mayFound);
 static const Villager* ruler(int k);
+static int celebrate(int k, bool grand);
 int foundTribe(int x, int y, int parent, int settlers, bool withCamp);
 int spawnAnimal(int type, int x, int y);
 static int animalCount(int type);
@@ -258,7 +259,29 @@ static const BInfo BI[B_COUNT] = {
     {18, 8, 1, 0, TC_BREWING},         // TAVERN
     {6, 0, 0, 0, TC_HUSBANDRY},        // ORCHARD (apple trees: fruit in autumn)
     {14, 6, 1, 0, TC_SMITHING},        // MINE (dug into a foothill at the mountain face: iron, or with luck gold)
+    {10, 24, 3, 0, TC_ENGINEERING},    // WATER TOWER (a cistern on stilts: water close at hand for fires and fields)
+    {20, 60, 4, 0, TC_AQUEDUCTS},      // AQUEDUCT (running water for a whole city)
+    {10, 40, 4, 0, TC_PLUMBING},       // SEWERS (plumbing: the filth is carried away)
+    {18, 6, 2, 0, TC_BREWING},         // DANCE HALL
+    {10, 4, 2, 0, 255},                // FIGHT PIT
+    {24, 20, 3, 0, TC_DRAMA},          // THEATRE
+    {16, 6, 3, 0, TC_CURRENCY},        // BROTHEL
+    {20, 80, 4, 0, TC_ENGINEERING},    // ARENA (a city's great games)
 };
+// what the newer works cost the treasury on top of the materials
+static int bGold(int type) {
+  switch (type) {
+    case B_WATERTOWER: return 40;
+    case B_AQUEDUCT: return 300;
+    case B_SEWER: return 400;
+    case B_DANCEHALL: return 60;
+    case B_PIT: return 30;
+    case B_THEATRE: return 150;
+    case B_BROTHEL: return 60;
+    case B_ARENA: return 500;
+    default: return 0;
+  }
+}
 
 #define TB(t) (1u << (t))
 const TechInfo techInfo[TC_COUNT] = {
@@ -289,6 +312,9 @@ const TechInfo techInfo[TC_COUNT] = {
     {"Feudal law", 2400, TB(TC_CURRENCY), FL_CRAFT, "Courts, vassals & fealty"},
     {"Milling", 600, TB(TC_MASONRY), FL_FOOD, "Windmill & bakery: bread"},
     {"Brewing", 500, TB(TC_HUSBANDRY), FL_FOOD, "Hops, brewery, winery, tavern"},
+    {"Aqueducts", 2600, TB(TC_ENGINEERING) | TB(TC_MASONRY), FL_CRAFT, "Running water (cities)"},
+    {"Plumbing", 4000, TB(TC_AQUEDUCTS) | TB(TC_SANITATION), FL_CRAFT, "Sewers: far less sickness"},
+    {"Drama", 1500, TB(TC_WRITING) | TB(TC_CURRENCY), FL_LORE, "Theatre & players"},
 };
 
 static bool canBuild(int k, int type) {
@@ -350,6 +376,28 @@ static int countB(int k, int type) {
   return n;
 }
 static inline bool tribeHas(int k, int type) { return countB(k, type) > 0; }
+// can a field be watered by a ditch? Open water, a well or a water tower close by, or a city's aqueduct
+static bool irrigable(int k, int x, int y) {
+  if (k >= MAX_TRIBES || !hasTech(W.t[k], TC_IRRIGATION)) return false;
+  for (int yy = y - 3; yy <= y + 3; yy++)
+    for (int xx = x - 3; xx <= x + 3; xx++)
+      if (inMap(xx, yy) && terr(xx, yy) == T_WATER) return true;
+  for (int i = 0; i < MAX_BUILDINGS; i++) {
+    const Building& b = W.b[i];
+    if (b.tribe != k || b.progress < 100) continue;
+    int d = cheb(b.x, b.y, x, y);
+    if (((b.type == B_WELL || b.type == B_WATERTOWER) && d <= 3) || (b.type == B_AQUEDUCT && d <= 10)) return true;
+  }
+  return false;
+}
+// a water tower within reach: fires are fought (and fields watered) from it
+static bool waterNear(int x, int y, int r) {
+  for (int i = 0; i < MAX_BUILDINGS; i++) {
+    const Building& b = W.b[i];
+    if (b.type == B_WATERTOWER && b.progress >= 100 && cheb(b.x, b.y, x, y) <= r) return true;
+  }
+  return false;
+}
 
 struct PlaceCtx { int tribe, cx, cy, rmin, rmax; bool forest; };
 static bool pBuildSite(int x, int y, void* c) {
@@ -576,7 +624,7 @@ static void releaseTarget(Villager& v) {
 static const char* const deathCauses[] = {"old age", "sickness", "hunger", "infant fever", "wolves", "a wolf", "the storm",
                                           "a skirmish", "a raid", "a fight", "an accident", "lightning", "prison",
                                           "execution", "trial by combat", "an ambush", "a bear", "bandits", "a cave-in",
-                                          "the sea"};
+                                          "the sea", "the pit"};
 static const int NCAUSE = sizeof(deathCauses) / sizeof(deathCauses[0]);
 static uint16_t deathTally[NCAUSE + 1];
 void printDeathTally() {
@@ -746,6 +794,18 @@ static bool pWood(int x, int y, void*) {
 static uint8_t foresters[MAX_TRIBES];
 static uint16_t woodlot[MAX_TRIBES];  // forest tiles on the tribe's own land
 int woodlotOf(int k) { return k >= 0 && k < MAX_TRIBES ? woodlot[k] : 0; }
+// ---- city life (recomputed daily): the bigger and denser the town, the harder it is to keep clean, healthy and happy
+static uint16_t townLand[MAX_TRIBES];  // the town's own open ground (not fields, woods or water): its footprint
+static uint8_t s_water[MAX_TRIBES];    // clean water: % of the people a well, tower or aqueduct can serve
+static uint8_t s_dens[MAX_TRIBES];     // people per 100 tiles of town
+static uint8_t s_fun[MAX_TRIBES];      // cheer from the dance halls, pits, theatres, brothels and arenas open today
+static int8_t s_vice[MAX_TRIBES];      // crime the pits and brothels bring (less what the theatre calms)
+static uint8_t s_venue[MAX_TRIBES];    // venues open today: 1 dance hall, 2 pit, 4 theatre, 8 brothel, 16 arena
+enum { VN_DANCE = 1, VN_PIT = 2, VN_THEATRE = 4, VN_BROTHEL = 8, VN_ARENA = 16 };
+int waterOf(int k) { return k >= 0 && k < MAX_TRIBES ? s_water[k] : 100; }
+int densityOf(int k) { return k >= 0 && k < MAX_TRIBES ? s_dens[k] : 0; }
+int funOf(int k) { return k >= 0 && k < MAX_TRIBES ? s_fun[k] : 0; }
+bool goldenAge(int k) { return k >= 0 && k < MAX_TRIBES && W.golden[k]; }
 // old growth that can be thinned without felling the tree
 static bool pOldWood(int x, int y, void*) {
   const Tile& t = tileAt(x, y);
@@ -1390,7 +1450,11 @@ static void finishWork(Villager& v, int idx) {
   bool followed = g_follow == idx;
   uint8_t tt = t.t & TF_MASK;
   uint8_t o = t.meta & 7;
-  if (o && o != v.tribe + 1 && rndi(3) == 0 && v.task != TASK_FIRE) relAdd(v.tribe, o - 1, -1);  // poaching on their land
+  if (o && o != v.tribe + 1 && rndi(3) == 0 && v.task != TASK_FIRE) {  // poaching on their land (not within a realm)
+    const Tribe &A = W.t[v.tribe], &B = W.t[o - 1];
+    bool realm = A.liege == o || B.liege == v.tribe + 1 || (A.liege && A.liege == B.liege);
+    if (!realm) relAdd(v.tribe, o - 1, -1);
+  }
   v.state = S_IDLE;
 
   if (v.task == TASK_FIRE) {  // a bucket chain: wells and strong arms help
@@ -1399,7 +1463,7 @@ static void finishWork(Villager& v, int idx) {
     Building& b = W.b[v.aux];
     if (!b.fire) return;
     int douse = 1 + (tribeHas(v.tribe, B_WELL) && rndi(2) ? 1 : 0) + (hasPers(v, PT_STRONG) || hasPers(v, PT_BRAVE) ? rndi(2) : 0) +
-                (W.rainTicks ? 2 : 0);
+                (W.rainTicks ? 2 : 0) + (waterNear(b.x, b.y, 6) ? 2 : 0) + (tribeHas(v.tribe, B_AQUEDUCT) ? 1 : 0);
     if (hasPers(v, PT_RECKLESS) && chance(60)) {  // too close to the flames
       v.health = v.health > 20 ? v.health - 20 : 1;
       if (followed) { char nm[12]; villagerName(v, nm); chronicle(v.tribe, v.x, v.y, "%s was burned fighting a fire", nm); }
@@ -1475,9 +1539,9 @@ static void finishWork(Villager& v, int idx) {
         Villager& p = W.v[v.aux];
         if (p.alive && (p.flags & VF_SICK) && cheb(p.x, p.y, v.x, v.y) <= 2) {
           int cure = 350 + (educated(v) ? 150 : 0) + (T.trait == TR_HEALER ? 100 : 0) + talent(v, J_DOCTOR) * 50 -
-                     T.filth * 4;  // in a filthy city the doctors can't keep up
+                     T.filth * 4 - (W.plague[p.tribe] ? 200 : 0);  // in a filthy city the doctors can't keep up
           if (chance(cure)) { p.flags &= ~VF_SICK; p.flags |= VF_IMMUNE; }
-          p.health = imin(100, p.health + 20);
+          p.health = imin(100, p.health + (W.plague[p.tribe] ? 10 : 20));  // there's little cure for the plague
           if (seen) fxTile(FX_SPARKLE, p.x, p.y);
         }
       } else T.knowledge++;
@@ -1563,7 +1627,7 @@ static void finishWork(Villager& v, int idx) {
         int c = cropOf(t) ? cropOf(t) : CR_WHEAT;
         // (crops take a week to ripen, so a harvest is a big one; good soil gives more, worn soil less)
         static const uint8_t soilPct[4] = {50, 80, 100, 125};
-        int base = (4 + T.era + (W.rainTicks ? 1 : 0) + (hasTech(T, TC_IRRIGATION) ? 2 : 0) + (hasPers(v, PT_GREEN) ? 2 : 0) +
+        int base = (4 + T.era + (W.rainTicks ? 1 : 0) + ((t.t & TF_IRRIG) ? 3 : 0) + (hasPers(v, PT_GREEN) ? 2 : 0) +
                     (hasTech(T, TC_ROTATION) ? 2 : 0)) * 3 / 2 * soilPct[soilOf(t)] / 100;
         v.carry = c == CR_WHEAT ? R_GRAIN : (c == CR_BARLEY ? R_BARLEY : (c == CR_HOPS ? R_HOPS : R_VEG));
         v.carryAmt = (uint8_t)imax(1, c == CR_HOPS ? base / 2 : base);
@@ -1576,6 +1640,8 @@ static void finishWork(Villager& v, int idx) {
       } else if (v.task == 2 && t.res == 0 && canPlant()) {
         setCrop(t, chooseCrop(v, t));
         t.res = 1;
+        // with irrigation, a field near water (a stream, a well, a water tower or the aqueduct) gets a ditch
+        if (irrigable(v.tribe, v.tx, v.ty)) t.t |= TF_IRRIG; else t.t &= ~TF_IRRIG;
       } else if (v.task == 3 && tt == T_GRASS && !t.bld) {
         setTerr(v.tx, v.ty, T_FARM); t.res = 0; t.meta = (t.meta & 7);
         setSoil(t, 2);  // fresh ground is good soil
@@ -1654,7 +1720,10 @@ static void finishWork(Villager& v, int idx) {
           b.pad = chance(200) ? 1 : 0;
           b.age = b.pad ? 90 + rndi(80) : 160 + rndi(96);
           if (b.pad) milestone(v.tribe, b.x, b.y, "%s strikes gold!", T.name);
-        } else if (b.type >= B_STORE && b.type != B_RUIN)
+        } else if (b.type == B_AQUEDUCT) milestone(v.tribe, b.x, b.y, "Running water flows in %s", T.name);
+        else if (b.type == B_SEWER) milestone(v.tribe, b.x, b.y, "%s lays sewers under its streets", T.name);
+        else if (b.type == B_ARENA) milestone(v.tribe, b.x, b.y, "%s raises a great arena", T.name);
+        else if (b.type >= B_STORE && b.type != B_RUIN)
           chronicle(v.tribe, b.x, b.y, strchr("AEIOU", buildingName(b.type)[0]) ? "%s built an %s" : "%s built a %s", T.name,
                     buildingName(b.type));
         if (b.type == B_PASTURE)
@@ -1698,6 +1767,8 @@ static void makeVassal(int k, int lord, bool forced) {
     if (W.t[i].alive && W.t[i].liege == k + 1) W.t[i].liege = lord + 1;
   if (W.crown == k + 1) W.crown = 0;
   relAdd(k, lord, forced ? -15 : 20);
+  // the war is over: bitter, but the old feud is settled by the defeat
+  if (forced && W.rel[k][lord] < -20) W.rel[k][lord] = W.rel[lord][k] = -20;
   milestone(k, T.cx, T.cy, forced ? "%s bends the knee to %s" : "%s swears fealty to %s", T.name, W.t[lord].name);
   if (tileOnScreen(T.cx, T.cy)) fxTile(FX_SPARKLE, T.cx, T.cy);
   sfx(SFX_ERA);
@@ -1708,6 +1779,7 @@ static void freeVassal(int k, const char* how) {
   if (!T.liege) return;
   int lord = T.liege - 1;
   T.liege = 0;
+  W.truce[k] = DAYS_PER_YEAR;  // a year's peace: no one marches on a town that just won its freedom
   chronicle(k, T.cx, T.cy, how, T.name, W.t[lord].name);
 }
 
@@ -1770,7 +1842,7 @@ static void doTrade(Villager& v, int idx) {
     if (P.researching < TC_COUNT && hasTech(T, P.researching)) P.research += 15;
     if (T.trait == TR_TRADER || P.trait == TR_TRADER) relAdd(v.tribe, p, 2);
     if (T.trades == 1 || T.trades % 15 == 0)
-      chronicle(v.tribe, P.cx, P.cy, "%s trades with %s (%d trades)", T.name, P.name, T.trades);
+      chronicle(v.tribe, P.cx, P.cy, "%s trades with %s (#%d)", T.name, P.name, T.trades);
   }
   if (tileOnScreen(v.x, v.y)) { fxTile(FX_COIN, v.x, v.y); sfx(SFX_TRADE); }
   v.state = S_TRADE_BACK;
@@ -1783,6 +1855,8 @@ static void doRaid(Villager& v) {
   Tribe& T = W.t[v.tribe];
   if (p >= MAX_TRIBES || !W.t[p].alive) { v.state = S_RAID_BACK; goTo(v, T.cx, T.cy); return; }
   Tribe& P = W.t[p];
+  // the war is already won (an earlier soldier made them bend the knee): no pillage, just march home
+  if (!isBand(v.tribe) && sameRealm(v.tribe, p)) { v.state = S_RAID_BACK; if (!goTo(v, T.cx, T.cy)) { v.job = v.aux2; v.state = S_IDLE; } return; }
   bool soldier = v.job == J_SOLDIER || v.aux2 == J_SOLDIER;
   int stolen = imin(soldier ? 14 : 8, imax(0, (int)P.food));
   P.food -= stolen;
@@ -2093,7 +2167,7 @@ static void wolfAttack(Animal& a, int vi) {
       int hurt = 10 + rndi(20);
       if (v.health <= hurt) {
         chronicle(v.tribe, v.x, v.y, "A starving wolf killed %s of %s", nm, T.name);
-        killVillager(vi, "wolves");
+        killVillager(vi, "a wolf");
         a.home = 0; a.timer = 200;
         return;
       }
@@ -2111,7 +2185,7 @@ static void wolfAttack(Animal& a, int vi) {
   int dmg = (child ? 45 : 20) + rndi(child ? 35 : 30);
   if (v.health <= dmg) {
     chronicle(v.tribe, v.x, v.y, "Wolves killed %s of %s", nm, T.name);
-    killVillager(vi, "wolves");
+    killVillager(vi, "a wolf");
     a.home = 0;  // fed
     a.timer = 200;
     return;
@@ -2336,7 +2410,8 @@ int foundTribe(int x, int y, int parent, int settlers, bool withCamp) {
   if (towns >= MAX_SETTLEMENTS) return -1;
   for (int i = 0; i < MAX_TRIBES; i++) if (!W.t[i].alive) { k = i; break; }
   if (k < 0) return -1;
-  W.dynasty[k] = 0;  // a new town in an old slot: no throne yet
+  W.dynasty[k] = 0;  // a new town in an old slot: no throne yet (nor the old town's truce, golden age or plague)
+  W.truce[k] = W.golden[k] = W.plague[k] = 0;
   // pick an unused colour
   bool used[NUM_COLORS] = {0};
   for (int i = 0; i < MAX_TRIBES; i++) if (isTown(i)) used[W.t[i].color % NUM_COLORS] = true;
@@ -2404,8 +2479,8 @@ static void settleTribe(int k) {
             !(tileAt(xx, yy).t & TF_BUSH) && rndi(3) == 0) {
           setTerr(xx, yy, T_FARM); tileAt(xx, yy).res = 0; made++;
         }
-  if (T.parent < MAX_TRIBES)
-    milestone(k, x, y, "Outcasts of %s found %s", W.t[T.parent].name, T.name);
+  if (T.parent < MAX_TRIBES)  // (a milestone only if it lasts: see the first anniversary)
+    chronicle(k, x, y, "Outcasts of %s found %s", W.t[T.parent].name, T.name);
   else if (curDay() > 0)
     milestone(k, x, y, "Settlers found %s", T.name);
   else
@@ -2678,39 +2753,55 @@ static void chooseProject(int k) {
     else if (T.era >= 1 || T.wood >= 14) want = B_HUT;
     else want = B_TENT;
   } else {
+    // what the ruler cares for: a pious or principled one won't have a brothel; a fighter likes a pit
+    const Villager* L = ruler(k);
+    bool prude = T.trait == TR_PIOUS || (L && (hasPers(*L, PT_PIOUS) || hasPers(*L, PT_PRINCIPLED)));
+    bool vice = !prude && (T.corruption >= 10 || T.devotion < 30 ||
+                           (L && (hasPers(*L, PT_GREEDY) || hasPers(*L, PT_SLY) || hasPers(*L, PT_DEVIOUS))));
+    bool brawny = T.trait == TR_HOTHEAD || T.pop >= 45 ||
+                  (L && (hasPers(*L, PT_BRAVE) || hasPers(*L, PT_QUARREL) || hasPers(*L, PT_RECKLESS)));
+    int water = s_water[k];
     // civic buildings, in priority order; each needs its technology
     struct Want { uint8_t type; bool need; };
     const Want list[] = {
         {B_STORE, !countB(k, B_STORE) && T.pop >= 8},
-        {B_WELL, countB(k, B_WELL) < 1 + T.pop / 30},
+        {B_WELL, countB(k, B_WELL) < (countB(k, B_AQUEDUCT) ? 1 : 1 + T.pop / 30)},
         {B_CLINIC, !countB(k, B_CLINIC) && T.pop >= 8},
         {B_SCHOOL, !countB(k, B_SCHOOL) && kids >= 2},
         {B_TEMPLE, !countB(k, B_TEMPLE) && T.trait == TR_PIOUS},
-        {B_PASTURE, countB(k, B_PASTURE) < 1 + T.pop / 20},
+        {B_PASTURE, countB(k, B_PASTURE) < imin(3, 1 + T.pop / 20)},
         {B_DOCK, countB(k, B_DOCK) < (T.era >= 3 && T.pop >= 40 ? 2 : 1) && coast},  // a big harbour town runs two boats
         {B_MARKET, !countB(k, B_MARKET)},
         {B_WORKSHOP, !countB(k, B_WORKSHOP)},
         {B_MINE, mineSite >= 0},
         {B_TEMPLE, !countB(k, B_TEMPLE)},
         {B_HOSPITAL, !countB(k, B_HOSPITAL) && T.pop >= 18},
+        {B_AQUEDUCT, !countB(k, B_AQUEDUCT)},                              // (cities only)
+        {B_WATERTOWER, countB(k, B_WATERTOWER) < (T.pop >= 30 ? 1 + T.pop / 45 : 0) && water < 100},
+        {B_SEWER, !countB(k, B_SEWER) && countB(k, B_AQUEDUCT)},
         {B_LIBRARY, !countB(k, B_LIBRARY) && T.pop >= 16},
         {B_BARRACKS, !countB(k, B_BARRACKS) && (T.pop >= 20 || T.threat < 8)},
         {B_GRANARY, countB(k, B_GRANARY) < 1 + T.pop / 50 && T.farms >= 8},
-        {B_ORCHARD, countB(k, B_ORCHARD) < imin(4, 1 + T.pop / 25)},
+        {B_ORCHARD, countB(k, B_ORCHARD) < imin(3, 1 + T.pop / 25)},
         {B_WINDMILL, !countB(k, B_WINDMILL) && T.pop >= 16},
         {B_BAKERY, !countB(k, B_BAKERY) && countB(k, B_WINDMILL)},
         {B_BREWERY, !countB(k, B_BREWERY) && T.pop >= 14},
         {B_WINERY, !countB(k, B_WINERY) && countB(k, B_ORCHARD) >= 2},
         {B_TAVERN, !countB(k, B_TAVERN) && T.pop >= 16 && (countB(k, B_BREWERY) || countB(k, B_WINERY))},
+        {B_DANCEHALL, !countB(k, B_DANCEHALL) && T.pop >= 20},
+        {B_THEATRE, !countB(k, B_THEATRE) && T.pop >= 30},
+        {B_ARENA, !countB(k, B_ARENA) && T.pop >= 45},                      // (cities only)
+        {B_PIT, !countB(k, B_PIT) && T.pop >= 24 && brawny},
+        {B_BROTHEL, !countB(k, B_BROTHEL) && T.pop >= 30 && vice},
         {B_BATHHOUSE, !countB(k, B_BATHHOUSE) && T.filth >= 25},
         {B_JAIL, !countB(k, B_JAIL) && !countB(k, B_DUNGEON) && T.pop >= 18 && (T.crime >= 10 || T.pop >= 30)},
         {B_GUARDHOUSE, !countB(k, B_GUARDHOUSE) && T.crime >= 15},
         {B_TOWER, countB(k, B_TOWER) < imax(0, T.era - 2) + (T.trait == TR_HOTHEAD ? 1 : 0)},
         {B_STORE, countB(k, B_STORE) < 2 && T.pop >= 30},
-        {B_WELL, countB(k, B_WELL) < 2 + T.pop / 25},  // more wells: cleaner water, buckets for fires
+        {B_WELL, countB(k, B_WELL) < 2 + T.pop / 25 && water < 100},  // more wells: cleaner water, buckets for fires
     };
-    for (const Want& w : list)
-      if (w.need && canBuild(k, w.type)) { want = w.type; break; }
+    for (const Want& w : list)  // (the newer works also need the gold for them, with some left over)
+      if (w.need && canBuild(k, w.type) && (!bGold(w.type) || T.gold >= bGold(w.type) + 20 + T.pop)) { want = w.type; break; }
     // a city whose jail is bursting rebuilds it as a dungeon
     if (want == B_NONE && canBuild(k, B_DUNGEON) && T.cells && !countB(k, B_DUNGEON) &&
         ((T.prisoners + 1 >= T.cells && T.crime >= 25) || T.crime >= 50))
@@ -2745,6 +2836,7 @@ static void chooseProject(int k) {
     T.project = b + 1;
   }
   T.wood -= bi.wood; T.stone -= bi.stone;
+  T.gold = (uint16_t)imax(0, (int)T.gold - bGold(want));
 }
 
 static void checkEra(int k) {
@@ -2762,7 +2854,7 @@ static void checkEra(int k) {
   }
   if (!up) return;
   T.era++;
-  T.festival = 1;
+  celebrate(k, true);
   milestone(k, T.cx, T.cy, "%s has grown into a %s!", T.name, eraName(T.era));
   sfx(SFX_ERA);
   if (tileOnScreen(T.cx, T.cy)) fxTile(FX_SPARKLE, T.cx, T.cy);
@@ -2997,6 +3089,7 @@ static void raidDecision(int k) {
   for (int p = 0; p < MAX_TRIBES && mode != 3; p++) {
     const Tribe& P = W.t[p];
     if (p == k || !isTown(p) || !P.settled || sameRealm(k, p)) continue;  // no raiding within a realm
+    if (W.truce[p] && !desperate) continue;                                 // nor a town under a truce
     int r = W.rel[k][p];
     if (hungry && r <= (hot ? -30 : -50) && P.food > 20) { target = p; mode = 0; }
     else if (desperate && r <= 15 && P.pop >= 8) { target = p; mode = 1; }  // any tribe that isn't a close friend
@@ -3388,6 +3481,9 @@ static int pickResearch(int k) {
         break;
       case TC_SANITATION: s += T.filth / 2; break;
       case TC_LAW: s += T.crime / 2 + (T.era >= 3 ? 20 : 0); break;
+      case TC_AQUEDUCTS: s += T.era >= 4 ? 30 + (100 - waterOf(k)) / 2 : 0; break;
+      case TC_PLUMBING: s += T.era >= 4 ? 20 + T.filth / 2 + (T.outbreak ? 20 : 0) : 0; break;
+      case TC_DRAMA: s += T.happiness < 75 ? 25 : 5; break;
       default: break;
     }
     switch (t) {
@@ -3441,9 +3537,11 @@ static void religionDaily(int k) {
   if (priests && chance(150 + T.devotion * 6) && W.faith < FAITH_MAX) W.faith++;
   // holy day
   if (curSeason() == holySeason(T.deity) && dayOfSeason() == 2 && T.devotion >= 20) {
-    T.festival = 1;
-    T.devotion = imin(100, T.devotion + 5);
-    chronicle(k, T.cx, T.cy, "%s celebrates the %s festival", T.name, deityName(T.deity));
+    int r = celebrate(k, false);
+    if (r) T.devotion = imin(100, T.devotion + 5);
+    if (r == 2) chronicle(k, T.cx, T.cy, "%s celebrates the %s festival", T.name, deityName(T.deity));
+    else if (r == 1) chronicle(k, T.cx, T.cy, "A humble %s festival in %s", deityName(T.deity), T.name);
+    else chronicle(k, T.cx, T.cy, "No %s festival in poor %s", deityName(T.deity), T.name);
   }
   // conversion by a devout friend
   if (chance(12)) {
@@ -3579,7 +3677,8 @@ static void brawls() {
     if (hasPers(a, PT_PATIENT) || hasPers(a, PT_EMPATHIC)) temper = 0;
     // city streets are rougher, and a drinker at the tavern after dark is quicker with their fists
     int drunk = a.task == 91 ? 3 : 1;
-    if (!temper || !chance(temper * drunk * (100 + W.t[a.tribe].crime * 2) / 100)) continue;
+    int vent = (a.tribe < MAX_TRIBES && (s_venue[a.tribe] & VN_PIT)) ? 200 : 100;  // the pit lets off the steam
+    if (!temper || !chance(temper * drunk * (100 + W.t[a.tribe].crime * 2) / vent)) continue;
     for (int j = 0; j < MAX_VILLAGERS; j++) {
       Villager& b = W.v[j];
       if (j == i || !b.alive || (b.flags & VF_HIDDEN) || b.ageDays < ADULT_DAYS || cheb(a.x, a.y, b.x, b.y) > 1) continue;
@@ -3682,9 +3781,10 @@ static int larderDaily(int k) {
   int yr = curYear() & 255;
   if (season == AUTUMN && dayOfSeason() == DAYS_PER_SEASON * 2 / 3 && T.farms >= 6 && T.harvestYear != yr) {
     T.harvestYear = (uint8_t)yr;
-    T.festival = 1;
-    chronicle(k, T.cx, T.cy, "%s celebrates the harvest", T.name);
-    if (T.ale + T.wine >= T.pop / 4) { cheer += 6; T.ale = imax(0, T.ale - T.pop / 6); }
+    int r = celebrate(k, false);
+    if (r == 2) chronicle(k, T.cx, T.cy, "%s celebrates the harvest", T.name);
+    else if (r == 1) chronicle(k, T.cx, T.cy, "A humble harvest feast in %s", T.name);
+    if (r && T.ale + T.wine >= T.pop / 4) { cheer += 6; T.ale = imax(0, T.ale - T.pop / 6); }
   }
   return cheer;
 }
@@ -3779,7 +3879,7 @@ static void fireTick() {
     if (b.fire < 12 && chance(stone ? 250 : 500)) b.fire++;
     if (b.tribe < MAX_TRIBES) W.t[b.tribe].fireB = i + 1;
     if (tileOnScreen(b.x, b.y)) { fxTile(FX_EMBER, b.x, b.y); fxSpawn(FX_SMOKE, b.x * TILE + 4, b.y * TILE - 2); }
-    if (chance(b.fire * 12)) {  // sparks on the wind
+    if (chance(b.fire * (waterNear(b.x, b.y, 6) ? 5 : 12))) {  // sparks on the wind (wet roofs near a water tower)
       int nx = b.x + rndi(5) - 2, ny = b.y + rndi(5) - 2;
       if (inMap(nx, ny)) {
         Tile& n = tileAt(nx, ny);
@@ -3870,13 +3970,128 @@ static void winterDaily(int k) {
   }
 }
 
+// ---- water and entertainment: what a growing town must provide (and pay for) to stay healthy and content
+static void cityMetrics(int k) {
+  const Tribe& T = W.t[k];
+  // clean water: a stream serves a hamlet, each well and tower so many more; an aqueduct serves a whole city
+  int serve = 12 + countB(k, B_WELL) * 20 + countB(k, B_WATERTOWER) * 25;
+  s_water[k] = tribeHas(k, B_AQUEDUCT) ? 100 : (uint8_t)imin(100, serve * 100 / imax(1, T.pop));
+  // crowding: how packed the town is (people per 100 tiles of its ground), weighted by its size: a big, dense city
+  // is the hardest to keep clean and healthy (0 until the first count)
+  int perTile = townLand[k] ? T.pop * 100 / imax(20, (int)townLand[k]) : 0;
+  s_dens[k] = (uint8_t)imin(255, perTile * T.pop / 40);
+}
+void cityMetricsAll() { for (int k = 0; k < MAX_TRIBES; k++) if (isTown(k)) cityMetrics(k); }
+static void cityLifeDaily(int k) {
+  Tribe& T = W.t[k];
+  int pop = imax(1, T.pop);
+  cityMetrics(k);
+  // the venues: each serves so many people and pays its players every day; one the treasury can't pay stays dark
+  struct Venue { uint8_t type, bit, cap, cheer, wage; };
+  static const Venue V[] = {{B_DANCEHALL, VN_DANCE, 40, 6, 1}, {B_PIT, VN_PIT, 30, 5, 0}, {B_THEATRE, VN_THEATRE, 60, 8, 2},
+                            {B_BROTHEL, VN_BROTHEL, 30, 5, 0}, {B_ARENA, VN_ARENA, 120, 12, 3}};
+  int fun = 0, vice = 0;
+  uint8_t open = 0;
+  for (const Venue& v : V) {
+    int n = countB(k, v.type);
+    if (!n) continue;
+    int wage = v.wage ? v.wage * n + T.pop / 15 : 0;  // bigger crowds, more players
+    if (T.gold < wage) continue;
+    T.gold -= wage;
+    open |= v.bit;
+    fun += v.cheer * imin(pop, n * v.cap) / pop;
+  }
+  if (open & VN_PIT) { vice += 3; T.gold = imin(60000, T.gold + 1 + T.pop / 30); }      // wagers: the house takes a cut
+  if (open & VN_BROTHEL) {                                                                 // a tax on sin
+    vice += 5;
+    T.gold = imin(60000, T.gold + 1 + T.pop / 25);
+    if (chance(300) && T.devotion) T.devotion--;
+  }
+  if (open & VN_THEATRE) { vice -= 4; T.knowledge = imin(60000, T.knowledge + 2); }
+  // a fat treasury tempts the officials: a little of whatever the town doesn't need goes missing every day
+  {
+    int spare = (int)T.gold - (500 + T.pop * 10);
+    if (spare > 0) T.gold -= (uint16_t)imax(1, spare * (2 + T.corruption / 2) / 2000);
+  }
+  s_fun[k] = (uint8_t)imin(30, fun);
+  s_vice[k] = (int8_t)vice;
+  s_venue[k] = open;
+  // a compact town (the island has room for only so many buildings): wells the aqueduct has replaced are filled
+  // in, and spare orchards cleared, one at a time
+  if (chance(150)) {
+    int drop = (tribeHas(k, B_AQUEDUCT) && countB(k, B_WELL) > 1) ? B_WELL
+               : (countB(k, B_ORCHARD) > 3 ? B_ORCHARD : (countB(k, B_PASTURE) > 3 ? B_PASTURE : 0));
+    int gone = -1;
+    for (int i = 0; drop && i < MAX_BUILDINGS && gone < 0; i++)
+      if (W.b[i].tribe == k && W.b[i].type == drop && W.b[i].progress >= 100 && !W.b[i].fire) gone = i;
+    if (gone >= 0) {
+      if (drop == B_PASTURE) {  // its sheep move to another of the town's pastures
+        int to = -1;
+        for (int i = 0; i < MAX_BUILDINGS && to < 0; i++)
+          if (i != gone && W.b[i].tribe == k && W.b[i].type == B_PASTURE && W.b[i].progress >= 100) to = i;
+        for (int a = 0; a < MAX_ANIMALS; a++)
+          if (W.a[a].alive && W.a[a].type == A_SHEEP && W.a[a].home == gone + 1) W.a[a].home = to >= 0 ? to + 1 : 0;
+      }
+      removeBuilding(gone);
+    }
+  }
+  // a bout in the pit goes wrong now and then
+  if ((open & VN_PIT) && chance(25)) {
+    for (int tries = 0; tries < 30; tries++) {
+      int i = rndi(MAX_VILLAGERS);
+      Villager& v = W.v[i];
+      if (!v.alive || v.tribe != k || v.ageDays < ADULT_DAYS || v.job == J_ELDER || unavailable(v) ||
+          !(hasPers(v, PT_BRAVE) || hasPers(v, PT_QUARREL) || hasPers(v, PT_STRONG) || hasPers(v, PT_RECKLESS)))
+        continue;
+      char nm[12]; villagerName(v, nm);
+      if (chance(hasPers(v, PT_RECKLESS) ? 200 : 80)) {
+        chronicle(k, v.x, v.y, "%s died in the fight pit", nm);
+        killVillager(i, "the pit");
+      } else {
+        v.health = v.health > 30 ? v.health - 30 : 1;
+        if (g_follow == i || rndi(3) == 0) chronicle(k, v.x, v.y, "%s was hurt in the fight pit", nm);
+      }
+      break;
+    }
+  }
+}
+
+// a celebration costs food and gold, more for a bigger town (decorations, musicians, a feast for everyone);
+// a poor town makes do with a humble feast, or can't celebrate at all. Returns how well it went (0..2).
+static int celebrate(int k, bool grand) {
+  Tribe& T = W.t[k];
+  int food = T.pop * (grand ? 3 : 2);
+  int gold = (T.pop * (1 + T.era) / 4 + T.era * 4) * (grand ? 2 : 1);
+  if (T.food < food + T.pop * 2) {  // nothing to spare
+    T.happiness = (uint8_t)imax(0, T.happiness - 3);
+    return 0;
+  }
+  T.food -= food;
+  T.festival = 1;
+  if (T.gold < gold) {  // bread and ale, no musicians
+    T.happiness = (uint8_t)imin(100, T.happiness + 3);
+    return 1;
+  }
+  T.gold -= gold;
+  T.happiness = (uint8_t)imin(100, T.happiness + (grand ? 10 : 6));
+  if (s_venue[k] & VN_ARENA) {  // and games at the arena
+    T.gold = (uint16_t)imax(0, (int)T.gold - T.pop / 2);
+    T.happiness = (uint8_t)imin(100, T.happiness + 5);
+    chronicle(k, T.cx, T.cy, "Games at the arena of %s!", T.name);
+  }
+  if (tileOnScreen(T.cx, T.cy)) fxTile(FX_SPARKLE, T.cx, T.cy);
+  return 2;
+}
+
 // ---- city life: crowding breeds filth and sickness; anonymity, misery and thieves breed crime
 static void filthCrimeDaily(int k) {
   Tribe& T = W.t[k];
   int wells = countB(k, B_WELL), pastures = countB(k, B_PASTURE), homeless = imax(0, T.pop - T.housing);
   int f = (T.pop - 18) * 3 / 2 + (T.era >= 3 ? 8 : 0) + (T.era >= 4 ? 8 : 0) + pastures * 2 + homeless * 2 - wells * 5 -
-          (tribeHas(k, B_BATHHOUSE) ? 30 : 0);
+          (tribeHas(k, B_BATHHOUSE) ? 30 : 0) + s_dens[k] / 4 + (100 - s_water[k]) / 5;  // packed streets, foul water
   if (hasTech(T, TC_SANITATION)) f = f * 3 / 5 - 5;
+  if (tribeHas(k, B_AQUEDUCT)) f -= 8;  // running water washes the gutters
+  if (tribeHas(k, B_SEWER)) f -= 20;    // and the sewers carry it all away
   T.filth = (uint8_t)iclamp(f, 0, 100);
   int thieves = 0, soldiers = 0, guards = 0;
   for (int i = 0; i < MAX_VILLAGERS; i++) {
@@ -3891,7 +4106,7 @@ static void filthCrimeDaily(int k) {
   T.soldiers = (uint8_t)imin(255, soldiers);
   int c = (T.pop - 24) + (60 - (int)T.happiness) / 3 + thieves * 2 - soldiers * 3 - guards * 5 -
           (hasTech(T, TC_LAW) ? 15 : 0) - (tribeHas(k, B_TEMPLE) ? 4 : 0) + (T.trait == TR_HOTHEAD ? 5 : 0) + T.corruption / 5 +
-          (tribeHas(k, B_TAVERN) ? 4 : 0);
+          (tribeHas(k, B_TAVERN) ? 4 : 0) + s_vice[k];
   int was = T.crime;
   T.crime = (uint8_t)iclamp(c, 0, 100);
   if (was < 50 && T.crime >= 50) milestone(k, T.cx, T.cy, "Crime grips the streets of %s", T.name);
@@ -5121,6 +5336,7 @@ static void lawDaily(int k) {
 static bool mergeCheck(int k) {
   Tribe& T = W.t[k];
   if (T.pop > 8 || !needsPeople(k)) return false;
+  if (curDay() - T.founded < 2 * DAYS_PER_SEASON) return false;  // a new band gives it two seasons before giving up
   int h = findHost(k);
   if (h < 0) {
     // no friends to take them in: hard folk under a hard chief may take to the woods instead
@@ -5183,7 +5399,9 @@ static void tribeDaily(int k) {
       if (T.pop + born >= T.housing) break;
       int c = compat(m, d);  // happy couples have more children
       // (odds per day, scaled so a couple has as many children per year as before the seasons grew longer)
-      if (rndi(1000 * SEASON_SCALE) >= 55 + T.happiness / 2 + c * 8 + (tribeHas(k, B_HOSPITAL) && jobCount(k, J_SURGEON) ? 25 : 0) - T.infamy / 2) continue;
+      if (rndi(1000 * SEASON_SCALE) >= 55 + T.happiness / 2 + c * 8 + (tribeHas(k, B_HOSPITAL) && jobCount(k, J_SURGEON) ? 25 : 0) -
+                                          T.infamy / 2 + ((s_venue[k] & VN_DANCE) ? 12 : 0) + (W.golden[k] ? 20 : 0))
+        continue;
       int b = spawnVillager(k, m.x, m.y, 0);
       if (b < 0) break;
       rollTraits(W.v[b], &m, &d);
@@ -5223,6 +5441,7 @@ static void tribeDaily(int k) {
     researchStep(k, gain);
   }
   // the hard parts of life
+  cityLifeDaily(k);
   lawDaily(k);
   filthCrimeDaily(k);
   upkeepDaily(k);
@@ -5249,8 +5468,32 @@ static void tribeDaily(int k) {
   if (well) h += 5;
   if (W.rainTicks && season == SUMMER) h += 3;
   h += g_persHappy[k];  // nurturing souls lift everyone's spirits
+  // a big town is harder to keep content: crowds and noise, strangers, and people who expect more as it grows
+  h -= imax(0, T.pop - 25) / 2 + T.era * 2;
+  h -= (100 - s_water[k]) / 8;  // queueing at the well, or drinking from the ditch
+  if (tribeHas(k, B_AQUEDUCT)) h += 4;
+  h += s_fun[k];                // ...and what a good night out makes up for
   T.happiness = (uint8_t)iclamp((T.happiness * 2 + h) / 3, 0, 100);
+  // a golden age: a great city that keeps its people healthy and content flourishes (and slips if it doesn't)
+  {
+    bool flourish = T.era >= 4 && T.pop >= 50 && T.happiness >= 85 && T.filth < 30 && T.crime < 15 && !T.famine;
+    if (!W.golden[k] && flourish && chance(100)) {
+      W.golden[k] = 1;
+      milestone(k, T.cx, T.cy, "A golden age dawns in %s", T.name);
+    } else if (W.golden[k] && (T.era < 4 || T.happiness < 70 || T.famine || T.crime >= 30)) {
+      W.golden[k] = 0;
+      milestone(k, T.cx, T.cy, "The golden age of %s fades", T.name);
+    }
+    if (W.golden[k]) {  // trade, learning and fame
+      T.gold = imin(60000, T.gold + T.pop / 15);
+      T.knowledge = imin(60000, T.knowledge + 2);
+      researchStep(k, 4);
+    }
+  }
 
+  if (W.truce[k]) W.truce[k]--;
+  if (T.founded && curDay() - T.founded == DAYS_PER_YEAR && T.settled)
+    milestone(k, T.cx, T.cy, "%s endures its first year", T.name);
   if (mergeCheck(k)) return;  // the tribe is gone: its people now live with friends
   assignJobs(k);
   chooseProject(k);
@@ -5260,15 +5503,22 @@ static void tribeDaily(int k) {
 
   // outbreak (filthy streets breed it)
   if (!T.outbreak) {
-    int p = 6 + (well ? 0 : 5) + (T.famine ? 10 : 0) + T.pop / 6 + (season == WINTER ? 6 : 0) - T.era -
-            (T.trait == TR_HEALER ? 3 : 0) - (hasTech(T, TC_HERBALISM) ? 2 : 0) + T.filth / 4 + (T.cold ? 10 : 0);
+    // crowded, filthy streets and foul water breed it; sewers carry most of it away
+    int p = 6 + (100 - s_water[k]) / 6 + (T.famine ? 10 : 0) + T.pop / 10 + s_dens[k] / 6 + (season == WINTER ? 6 : 0) -
+            T.era - (T.trait == TR_HEALER ? 3 : 0) - (hasTech(T, TC_HERBALISM) ? 2 : 0) + T.filth / 4 + (T.cold ? 10 : 0) +
+            ((s_venue[k] & VN_BROTHEL) ? 4 : 0);
+    if (tribeHas(k, B_SEWER)) p = p * 2 / 5;
     if (T.pop >= 6 && chance(imax(1, p))) {
       for (int tries = 0; tries < 20; tries++) {
         Villager& v = W.v[rndi(MAX_VILLAGERS)];
         if (v.alive && v.tribe == k && !(v.flags & VF_IMMUNE)) {
           infect(v);
           T.outbreak = 1;
-          chronicle(k, v.x, v.y, "Sickness spreads in %s", T.name);
+          // in a crowded city a fever can become a great plague: it spreads like wildfire
+          if (s_dens[k] >= 30 && chance((s_dens[k] - 20) * 8)) {
+            W.plague[k] = 1;
+            milestone(k, v.x, v.y, "Plague sweeps through %s!", T.name);
+          } else chronicle(k, v.x, v.y, "Sickness spreads in %s", T.name);
           sfx(SFX_PLAGUE);
           break;
         }
@@ -5279,9 +5529,11 @@ static void tribeDaily(int k) {
     for (int i = 0; i < MAX_VILLAGERS; i++)
       if (W.v[i].alive && W.v[i].tribe == k && (W.v[i].flags & VF_SICK)) any = true;
     if (!any) {
-      if (T.outbreak > 1) chronicle(k, T.cx, T.cy, "The sickness in %s passes (%d lost)", T.name, T.outbreak - 1);
+      if (W.plague[k]) milestone(k, T.cx, T.cy, "The plague in %s ends (%d lost)", T.name, T.outbreak - 1);
+      else if (T.outbreak > 1) chronicle(k, T.cx, T.cy, "The sickness in %s passes (%d lost)", T.name, T.outbreak - 1);
       else chronicle(k, T.cx, T.cy, "The sickness in %s passes", T.name);
       T.outbreak = 0;
+      W.plague[k] = 0;
     }
   }
 
@@ -5430,6 +5682,17 @@ static void villagersDaily() {
       }
     }
   }
+  // who is sick, and how many of them the doctors (at a clinic) and surgeons (at a hospital) can tend
+  uint8_t sickN[MAX_TRIBES] = {0}, careN[MAX_TRIBES] = {0};
+  bool hasClinic[MAX_TRIBES], hasHosp[MAX_TRIBES];
+  for (int k = 0; k < MAX_TRIBES; k++) { hasClinic[k] = tribeHas(k, B_CLINIC); hasHosp[k] = tribeHas(k, B_HOSPITAL); }
+  for (int i = 0; i < MAX_VILLAGERS; i++) {
+    const Villager& v = W.v[i];
+    if (!v.alive || v.tribe >= MAX_TRIBES) continue;
+    if ((v.flags & VF_SICK) && sickN[v.tribe] < 255) sickN[v.tribe]++;
+    if (v.job == J_DOCTOR && hasClinic[v.tribe]) careN[v.tribe] = imin(255, careN[v.tribe] + 3);
+    if (v.job == J_SURGEON && hasHosp[v.tribe]) careN[v.tribe] = imin(255, careN[v.tribe] + 5);
+  }
   for (int i = 0; i < MAX_VILLAGERS; i++) {
     Villager& v = W.v[i];
     if (!v.alive) continue;
@@ -5441,21 +5704,25 @@ static void villagersDaily() {
     if (v.flags & VF_IMMUNE && chance(30)) v.flags &= ~VF_IMMUNE;
     if (v.flags & VF_SICK) {
       v.sickDays++;
-      bool clinic = tribeHas(v.tribe, B_CLINIC) && jobCount(v.tribe, J_DOCTOR);
-      bool hospital = tribeHas(v.tribe, B_HOSPITAL) && jobCount(v.tribe, J_SURGEON);
-      // healers blunt a fever, but crowded, filthy streets make it far worse
-      int dmg = imax(4, 12 - T.era - (tribeHas(v.tribe, B_WELL) ? 1 : 0) - (clinic ? 2 : 0) - (hospital ? 3 : 0) -
-                           (T.trait == TR_HEALER ? 2 : 0));
+      int k = v.tribe;
+      bool hospital = hasHosp[k] && careN[k];
+      // tended or not: when the sick outnumber what the doctors can handle, some lie alone
+      bool tended = careN[k] && (careN[k] >= sickN[k] || rndi(sickN[k]) < careN[k]);
+      int water = s_water[k], dens = s_dens[k];
+      // packed streets, filth and foul water make a fever far worse; a doctor at the bedside blunts it
+      int dmg = 9 + dens / 12 + T.filth / 8 + (100 - water) / 15 + (tended ? -3 : 4) - (hospital ? 2 : 0) -
+                (T.trait == TR_HEALER ? 2 : 0) - (hasTech(T, TC_ALCHEMY) ? 1 : 0);
+      dmg = imax(3, dmg) + (W.plague[k] ? 8 : 0);
       if (v.ageDays < YEARS(5) || v.ageDays > YEARS(50)) dmg += 5;
-      dmg += T.filth / 8 + (v.cold ? 3 : 0) - (hasTech(T, TC_ALCHEMY) ? 1 : 0);  // foul streets, cold homes / elixirs
+      if (v.cold) dmg += 3;
       if (hasPers(v, PT_HARDY)) dmg = imax(2, dmg - 3);
       if (hasPers(v, PT_SICKLY)) dmg += 3;
       v.health = v.health > dmg ? v.health - dmg : 0;
       // surgeons pull most of the gravely ill through, but a crowded, filthy city overwhelms them
-      if (hospital && v.health < 15 && chance(800 - T.filth * 5 - T.outbreak * 20)) v.health = 15;
-      int rec = 250 + T.era * 50 + (clinic ? 100 : 0) + (hospital ? 150 : 0) + (hasPers(v, PT_OPTIMIST) ? 100 : 0) +
-                (T.variety >= 4 ? 100 : (T.variety <= 2 ? -100 : 0)) -
-                (hasPers(v, PT_PESSIMIST) ? 50 : 0) - T.filth * 4;  // fevers linger in filthy streets
+      if (hospital && tended && v.health < 15 && chance(800 - T.filth * 5 - T.outbreak * 20 - dens * 3)) v.health = 15;
+      int rec = 200 + T.era * 20 + (tended ? 200 : 0) + (hospital ? 100 : 0) + (hasPers(v, PT_OPTIMIST) ? 100 : 0) +
+                (T.variety >= 4 ? 100 : (T.variety <= 2 ? -100 : 0)) - (hasPers(v, PT_PESSIMIST) ? 50 : 0) -
+                T.filth * 3 - dens * 2 - (100 - water) * 2 - (W.plague[k] ? 150 : 0);  // fevers linger in crowded, filthy streets
       if (v.sickDays >= 2 && chance(rec)) {
         v.flags &= ~VF_SICK; v.flags |= VF_IMMUNE;
       }
@@ -5508,6 +5775,7 @@ static void countFarms() {
   for (int k = 0; k < MAX_TRIBES; k++) { W.t[k].farms = 0; W.t[k].roads = 0; }
   memset(cropCount, 0, sizeof(cropCount));
   memset(woodlot, 0, sizeof(woodlot));
+  memset(townLand, 0, sizeof(townLand));
   memset(foresters, 0, sizeof(foresters));
   for (int i = 0; i < MAX_VILLAGERS; i++)
     if (W.v[i].alive && W.v[i].job == J_FORESTER && W.v[i].tribe < MAX_TRIBES && foresters[W.v[i].tribe] < 255) foresters[W.v[i].tribe]++;
@@ -5516,6 +5784,9 @@ static void countFarms() {
     uint8_t o = t.meta & 7;
     t.t &= ~TF_RESERVED;
     if (o && (t.t & TF_MASK) == T_FOREST && woodlot[o - 1] < 65535) woodlot[o - 1]++;
+    if (o && ((t.t & TF_MASK) == T_GRASS || (t.t & TF_MASK) == T_SAND || (t.t & TF_MASK) == T_HILL || t.bld) &&
+        townLand[o - 1] < 65535)
+      townLand[o - 1]++;
     if ((t.t & TF_MASK) == T_FARM) {  // (a field keeps its crop and soil where grass keeps path wear)
       if (o && W.t[o - 1].farms < 255) W.t[o - 1].farms++;
       if (o && t.res && cropCount[o - 1][cropOf(t)] < 255) cropCount[o - 1][cropOf(t)]++;
@@ -5625,7 +5896,7 @@ static void crownDaily() {
     char nm[12]; villagerName(W.v[K.leader - 1], nm);
     chronicle(k, K.cx, K.cy, "%s is crowned %s of the island!", nm, rulerTitle(k));
     for (int p = 0; p < MAX_TRIBES; p++)
-      if (W.t[p].alive && (p == k || W.t[p].liege == k + 1)) { W.t[p].festival = 1; W.t[p].happiness = imin(100, W.t[p].happiness + 10); }
+      if (isTown(p) && (p == k || W.t[p].liege == k + 1)) celebrate(p, true);
     if (tileOnScreen(K.cx, K.cy)) fxTile(FX_SPARKLE, K.cx, K.cy);
     sfx(SFX_ERA);
     return;
@@ -5854,7 +6125,7 @@ static void scanTiles() {
           if (cropOf(t) == CR_HOPS && !pass2) g = 0;  // hops climb slowly and come in late
           if (W.droughtDays && pass2) {
             uint8_t o = t.meta & 7;  // weather lore lets astronomers ration water through droughts
-            if (!(o && hasTech(W.t[o - 1], TC_ASTRONOMY))) g = 0;
+            if (!(o && hasTech(W.t[o - 1], TC_ASTRONOMY)) && !(t.t & TF_IRRIG)) g = 0;  // ditches keep the water coming
           }
           if (W.rainTicks && g && pass2) g++;
           t.res = imin(CROP_RIPE, t.res + g);
@@ -5913,8 +6184,9 @@ static void spreadSickness() {
       Villager& o = W.v[j];
       if (!o.alive || j == i || (o.flags & (VF_SICK | VF_IMMUNE))) continue;
       if (cheb(s.x, s.y, o.x, o.y) > 1) continue;
-      int p = 50 - W.t[o.tribe].era * 6 - (tribeHas(o.tribe, B_WELL) ? 12 : 0);
-      p = imax(8, p) + W.t[o.tribe].filth / 5;  // filthy streets
+      int p = 50 - W.t[o.tribe].era * 6 - s_water[o.tribe] / 8;
+      p = imax(8, p) + W.t[o.tribe].filth / 5 + s_dens[o.tribe] / 8;  // filthy, crowded streets
+      if (W.plague[o.tribe] || W.plague[s.tribe]) p *= 3;               // a great plague
       if (hasPers(o, PT_HARDY)) p /= 3;
       if (hasPers(o, PT_SICKLY)) p *= 2;
       if (chance(p)) {

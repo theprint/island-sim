@@ -241,6 +241,23 @@ static const char* const A_TAVERN[] = {"...TT...", "..TTTT..", ".TTTTTT.", "TTTT
 // a timbered adit into the rock, with a spoil heap
 static const char* const A_MINE[] = {"..RRRR..", ".RRRRRR.", "RRBBBBRR", "RRbkkbRR", "RRbkkbRM", "RMbkkbMM",
                                      "MMbkkbMg", "MMMMMMgg"};
+// water works: a cistern on stilts, the aqueduct's arches, a sewer grate
+static const char* const A_WTOWER[] = {"...T....", "..gggg..", ".gUUUUg.", ".gUvUUg.", ".gUUUUg.", "..gggg..",
+                                       "..b..b..", "..bbbb..", "..b..b..", ".bb..bb."};
+static const char* const A_AQUEDUCT[] = {"UvUUvUUvUUvU", "gggggggggggg", "gGggGggGggGg", "g..gg..gg..g",
+                                         "g..gg..gg..g", "g..gg..gg..g", "G..GG..GG..G", "G..GG..GG..G"};
+static const char* const A_SEWER[] = {"........", "..gggg..", ".gGGGGg.", "gGkGkGkg", "gkGkGkGg", "gGkGkGkg", ".gGGGGg.",
+                                      "..gggg.."};
+// entertainment
+static const char* const A_DANCE[] = {"r.Y.r.Y.", "..TTTT..", ".TTTTTT.", "TTTTTTTT", "tttttttt", "bYbbbbYb", ".bllbllb",
+                                      ".bbbkkbb", ".bbbkkbb"};
+static const char* const A_PIT[] = {"b......b", "BbbbbbbB", "bssSssSb", "bsSssSsb", "BbbbbbbB", "b......b"};
+static const char* const A_THEATRE[] = {"....cc....", "...cTTc...", "..cTYTTc..", ".cccccccc.", "wGwGwGwGwG", "wGwGwGwGwG",
+                                        "wGwGwGwGwG", "wGwkkkkGwG", "wGwkkkkGwG", "LLLLLLLLLL"};
+static const char* const A_BROTHEL[] = {"...TT...", "..TTTT..", ".TTTTTT.", "TTTTTTTT", "tttttttt", "rcllcllr", "r+ccrrcr",
+                                        ".cccrrc."};
+static const char* const A_ARENA[] = {"...T....T...", "..gggggggg..", ".gGgGgGgGgG.", "gGssSsssSsGg", "gGsssssSssGg",
+                                      "gGgGgGgGgGgg", "gkggGkggGkgg", "gkggGkggGkgg", "GGGGGGGGGGGG"};
 static const char* const A_ORCHARD[] = {".ee..ee.", "eeEeeeEe", "eEEeEEEe", ".EE..EE.", "..q...q.", "..q...q.", "........", "........"};
 
 enum { S_TENT, S_HUT, S_HOUSE, S_STORE, S_WELL, S_WORKSHOP, S_MARKET, S_TEMPLE, S_TOWER, S_RUIN, S_SCAFF, S_FOUND,
@@ -250,7 +267,8 @@ enum { S_TENT, S_HUT, S_HOUSE, S_STORE, S_WELL, S_WORKSHOP, S_MARKET, S_TEMPLE, 
        S_WOLF0, S_WOLF1, S_BARRACKS, S_LIBRARY, S_BATH, S_FLAME,
        S_JAIL, S_DUNGEON, S_GUARDH, S_HIDEOUT, S_BEAR0, S_BEAR1, S_WAGON,
        S_BARLEY, S_HOPS, S_TURNIP, S_CARROT, S_CABBAGE, S_BEET,
-       S_GRANARY, S_MILL, S_BAKERY, S_BREWERY, S_WINERY, S_TAVERN, S_ORCHARD, S_MINE, S_NUM };
+       S_GRANARY, S_MILL, S_BAKERY, S_BREWERY, S_WINERY, S_TAVERN, S_ORCHARD, S_MINE,
+       S_WTOWER, S_AQUEDUCT, S_SEWER, S_DANCE, S_PIT, S_THEATRE, S_BROTHEL, S_ARENA, S_NUM };
 static Spr spr[S_NUM];
 
 // ground tiles (8x8 index arrays)
@@ -361,6 +379,8 @@ void renderInit() {
   spr[S_CABBAGE] = MK(A_CABBAGE); spr[S_BEET] = MK(A_BEET);
   spr[S_GRANARY] = MK(A_GRANARY); spr[S_MILL] = MK(A_MILL); spr[S_BAKERY] = MK(A_BAKERY); spr[S_BREWERY] = MK(A_BREWERY);
   spr[S_WINERY] = MK(A_WINERY); spr[S_TAVERN] = MK(A_TAVERN); spr[S_ORCHARD] = MK(A_ORCHARD); spr[S_MINE] = MK(A_MINE);
+  spr[S_WTOWER] = MK(A_WTOWER); spr[S_AQUEDUCT] = MK(A_AQUEDUCT); spr[S_SEWER] = MK(A_SEWER); spr[S_DANCE] = MK(A_DANCE);
+  spr[S_PIT] = MK(A_PIT); spr[S_THEATRE] = MK(A_THEATRE); spr[S_BROTHEL] = MK(A_BROTHEL); spr[S_ARENA] = MK(A_ARENA);
   genGround();
   buildPalettes();
 }
@@ -542,6 +562,8 @@ static void drawGround(Canvas& c, int tx0, int ty0, int tx1, int ty1) {
           wpix(c, tx * TILE + 1 + (h & 3), ty * TILE + 2, dry); wpix(c, tx * TILE + 5, ty * TILE + 5 + ((h >> 3) & 1), dry);
           wpix(c, tx * TILE + 2 + ((h >> 5) & 3), ty * TILE + 6, dry);
         }
+        if (t.t & TF_IRRIG)  // an irrigation ditch along the field's edge
+          for (int x = 0; x < 8; x++) wpix(c, tx * TILE + x, ty * TILE + 7, p[((x + (g_frame >> 4)) % 4) ? P_SHALLOW : P_WAVE]);
         static const uint8_t ripe[CR_COUNT] = {S_RIPE, S_RIPE, S_BARLEY, S_HOPS, S_TURNIP, S_CARROT, S_CABBAGE, S_BEET};
         if (t.res == CROP_BLIGHT) blitOnTile(c, spr[S_BLIGHTS], tx, ty, p);
         else if (t.res >= CROP_RIPE) blitOnTile(c, spr[ripe[cropOf(t)]], tx, ty, p);
@@ -678,6 +700,14 @@ static void drawBuilding(Canvas& c, const Building& b) {
     case B_TAVERN: s = S_TAVERN; break;
     case B_ORCHARD: s = S_ORCHARD; break;
     case B_MINE: s = S_MINE; break;
+    case B_WATERTOWER: s = S_WTOWER; break;
+    case B_AQUEDUCT: s = S_AQUEDUCT; break;
+    case B_SEWER: s = S_SEWER; break;
+    case B_DANCEHALL: s = S_DANCE; break;
+    case B_PIT: s = S_PIT; break;
+    case B_THEATRE: s = S_THEATRE; break;
+    case B_BROTHEL: s = S_BROTHEL; break;
+    case B_ARENA: s = S_ARENA; break;
     case B_DOCK: {
       s = S_DOCK;
       // a little boat moored on the first neighbouring water tile, bobbing gently (unless it's out at sea)

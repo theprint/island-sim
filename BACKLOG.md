@@ -8,7 +8,7 @@ Ideas to consider later. Not prioritized.
 - **Smiths' budget**: smiths are rarely staffed in big towns (the specialist budget runs out before them).
 
 ## Culture
-- **Entertainment buildings**: theatre, dance hall, brothel, fighting pit, etc.
+- Townsfolk visibly going out at night to the dance hall, theatre or arena (the venues work, but nobody walks there).
 
 ## Nature
 - Wolves and bears prefer to attack small groups and lone travellers, and avoid outlaw gangs, armies and large caravans.

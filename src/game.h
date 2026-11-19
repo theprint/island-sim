@@ -47,6 +47,7 @@ enum Terrain : uint8_t { T_DEEP, T_WATER, T_SAND, T_GRASS, T_FOREST, T_HILL, T_M
 #define TF_PINE 0x20
 #define TF_BUSH 0x40
 #define TF_ROAD 0x80   // paved road (Road building tech)
+#define TF_IRRIG TF_PINE  // on a field: irrigated (fed by water nearby)
 
 #define CROP_RIPE 200
 #define CROP_BLIGHT 255
@@ -72,7 +73,11 @@ enum FoodGroup { FG_GRAIN, FG_VEG, FG_FRUIT, FG_MEAT, FG_FISH, FG_COUNT };
 enum BType : uint8_t { B_NONE, B_CENTER, B_TENT, B_HUT, B_HOUSE, B_STORE, B_WELL, B_WORKSHOP, B_MARKET, B_TEMPLE, B_TOWER,
                        B_CLINIC, B_HOSPITAL, B_SCHOOL, B_PASTURE, B_DOCK, B_RUIN, B_BARRACKS, B_LIBRARY, B_BATHHOUSE,
                        B_JAIL, B_DUNGEON, B_GUARDHOUSE, B_HIDEOUT,
-                       B_GRANARY, B_WINDMILL, B_BAKERY, B_BREWERY, B_WINERY, B_TAVERN, B_ORCHARD, B_MINE, B_COUNT };
+                       B_GRANARY, B_WINDMILL, B_BAKERY, B_BREWERY, B_WINERY, B_TAVERN, B_ORCHARD, B_MINE,
+                       // water: towers (buckets for fires), the aqueduct (running water) and sewers (plumbing)
+                       B_WATERTOWER, B_AQUEDUCT, B_SEWER,
+                       // entertainment
+                       B_DANCEHALL, B_PIT, B_THEATRE, B_BROTHEL, B_ARENA, B_COUNT };
 #define JAIL_CELLS 6
 #define DUNGEON_CELLS 20
 struct Building {
@@ -86,8 +91,15 @@ struct Building {
 };
 inline bool isStoneB(uint8_t t) {
   return t == B_CENTER || t == B_HOUSE || t == B_WELL || t == B_TEMPLE || t == B_TOWER || t == B_HOSPITAL ||
-         t == B_BARRACKS || t == B_BATHHOUSE || t == B_JAIL || t == B_DUNGEON || t == B_GUARDHOUSE;
+         t == B_BARRACKS || t == B_BATHHOUSE || t == B_JAIL || t == B_DUNGEON || t == B_GUARDHOUSE ||
+         t == B_WATERTOWER || t == B_AQUEDUCT || t == B_SEWER || t == B_THEATRE || t == B_ARENA;
 }
+// city life, recomputed daily (not saved): clean water 0..100 %, people per 10 tiles of town, entertainment cheer
+int waterOf(int k);
+int densityOf(int k);
+int funOf(int k);
+bool goldenAge(int k);
+void cityMetricsAll();  // (after loading a save)
 
 // ---------------------------------------------------------------- villagers
 enum Job : uint8_t { J_NONE, J_FARMER, J_WOOD, J_MINER, J_BUILDER, J_FISHER, J_HUNTER, J_GATHER, J_TRADER, J_ELDER, J_CHILD,
@@ -187,7 +199,7 @@ struct Animal { uint8_t alive, type, x, y, nx, ny, sub, timer, flip, home; };
 enum Tech { TC_STONEWORK, TC_HERBALISM, TC_HUSBANDRY, TC_WRITING, TC_MASONRY, TC_IRRIGATION, TC_BOATS, TC_THEOLOGY,
             TC_CURRENCY, TC_SMITHING, TC_MEDICINE, TC_ROADS, TC_ASTRONOMY, TC_ENGINEERING,
             TC_PRESERVATION, TC_TANNING, TC_ROTATION, TC_MYSTICISM, TC_ALCHEMY, TC_OCCULT, TC_WEAPONRY, TC_TACTICS,
-            TC_FORTIFY, TC_SANITATION, TC_LAW, TC_MILLING, TC_BREWING, TC_COUNT };
+            TC_FORTIFY, TC_SANITATION, TC_LAW, TC_MILLING, TC_BREWING, TC_AQUEDUCTS, TC_PLUMBING, TC_DRAMA, TC_COUNT };
 // fields of study: scholars favour one, according to their personality
 enum Field { FL_FOOD, FL_CRAFT, FL_LORE, FL_WAR, FL_COUNT };
 struct TechInfo { const char* name; uint16_t cost; uint32_t prereq; uint8_t field; const char* unlocks; };
@@ -271,7 +283,7 @@ struct House {
 };
 
 #define WORLD_MAGIC 0x4D575244u
-#define WORLD_VERSION 14u
+#define WORLD_VERSION 15u
 #define FAITH_MAX 20
 
 struct World {
@@ -300,6 +312,11 @@ struct World {
   uint8_t histHead, histCount, mileHead, mileCount;
   HistSample hist[HIST_N];
   Chron mile[MILE_N];
+  // ---- v15: peace after a war, and a city's golden age
+  uint8_t truce[MAX_TRIBES];    // days no one may march on this town (after it threw off a lord)
+  uint8_t golden[MAX_TRIBES];   // 1: a flourishing city in its golden age
+  uint8_t plague[MAX_TRIBES];   // 1: this town's outbreak is a great plague
+  uint8_t spare[25];            // reserved (zero): room for small additions without a migration
 };
 extern World W;
 inline bool houseAlive(int h) { return h >= 0 && h < MAX_HOUSES && W.houses[h].name[0]; }

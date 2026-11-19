@@ -677,6 +677,15 @@ static void drawTribeDetail(Canvas& c) {
     else if (T.fireB) cvText(c, x + 6, y, "FIRE", RGB565(255, 120, 20));
   }
   y += 10;
+  if (!T.outlaw) {  // city life: clean water, how packed the streets are, and a good night out
+    int w = waterOf(k);
+    int x = cvText(c, 14, y, "Water", C_DIM);
+    x = cvText(c, x + 4, y, (snprintf(b, sizeof(b), "%d%%", w), b), w < 60 ? RGB565(240, 110, 100) : C_TEXT);
+    snprintf(b, sizeof(b), "  Crowding %d  Fun %d", densityOf(k), funOf(k));
+    x = cvText(c, x, y, b, C_DIM);
+    if (goldenAge(k)) cvText(c, x + 6, y, "GOLDEN AGE", RGB565(250, 210, 90));
+    y += 10;
+  }
   {
     // the law: treasury, how bent it is, and who is behind bars
     int guards = 0, jailors = 0, captives = 0;

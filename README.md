@@ -157,7 +157,7 @@ works, when you want to know.
   | Husbandry | farming | — | Pasture + **Herder** (sheep, steady food) |
   | Writing | lore | — | School + **Teacher**, Library + **Scholar** |
   | Masonry | crafts | Stonework | Stone houses, towers |
-  | Irrigation | farming | Stonework | Bigger harvests |
+  | Irrigation | farming | Stonework | Ditches: fields near water yield more and grow through droughts |
   | Boatbuilding | farming | — | Dock and a fishing boat that puts to sea |
   | Theology | lore | Writing | Temple + **Priest** |
   | Currency | crafts | Writing | Market, richer caravans |
@@ -178,9 +178,13 @@ works, when you want to know.
   | Sanitation | crafts | Engineering + Medicine | Bathhouse; less filth |
   | Feudal law | crafts | Currency | Fewer thieves get away; lets a Town or City take **vassals** |
   | Milling | farming | Masonry | Windmill + **Miller**, Bakery + **Baker** (bread) |
-  | Brewing | farming | Husbandry | Hops, Brewery and Winery + **Brewer**, Tavern + **Innkeeper** |
+  | Brewing | farming | Husbandry | Hops, Brewery and Winery + **Brewer**, Tavern + **Innkeeper**, Dance hall |
+  | Aqueducts | crafts | Engineering + Masonry | **Aqueduct**: running water for a City |
+  | Plumbing | crafts | Aqueducts + Sanitation | **Sewers** under a City: far less filth and sickness |
+  | Drama | lore | Writing + Currency | **Theatre** |
 
-  Orchards need Husbandry, and a Granary needs Stonework.
+  Orchards need Husbandry, and a Granary needs Stonework. Water towers and the Arena need Engineering, a Brothel
+  Currency; a Fight pit needs nothing but a Village.
 
   The later discoveries are expensive: a big city takes many years to learn them all.
 
@@ -216,14 +220,18 @@ works, when you want to know.
   **swear fealty** on their own (more readily when threatened or starving), or be forced to bend the knee by
   soldiers. Vassals pay daily tribute in food (and wood when they have plenty), are protected (raiding a vassal
   angers its lord), and never raid within their realm. A kindly lord is loved; a Hothead lord is resented, and a
-  vassal that comes to hate its lord, or outgrows it, **breaks free**. Two lords compete for the small tribes in
+  vassal that comes to hate its lord, or outgrows it, **breaks free**, and has a year's **truce**: no one may march
+  on it while it rebuilds. Defeat settles the old feud, so a conquered vassal is bitter but no longer at war with
+  its lord. Within a realm, cutting wood on the lord's or a vassal's land isn't poaching. Two lords compete for the
+  small tribes in
   between. A lord whose realm holds every other tribe, or 60% of the island with at least two vassals, is
   **crowned King or Queen** of the island: festivals across the realm, happier subjects, dearer tribute. The crown
   passes to the next ruler of the capital ("Long live Queen Ida"), falls if the realm shrinks below 40% of the
   island, and strong rival lords may defy it.
 - **Events**: plagues, crop blight, droughts, wildfires, famines, wolves, house fires, storms, bitter winters and
   old age (see *Hard times* below). Crowded or unhappy tribes produce **outcasts**, who walk off to found a new
-  tribe somewhere free. Dead tribes leave ruins that slowly fade.
+  tribe somewhere free. A new band gives itself two seasons before it thinks of joining a friendly town; one that
+  lasts a year makes the History screen. Dead tribes leave ruins that slowly fade.
 
 ## Land and harvest
 
@@ -253,7 +261,9 @@ works, when you want to know.
 - **Trade goods**: grain, vegetables, apples, barley, hops, ale and wine join food, wood, stone and pelts, each
   valued by worth (a cask of wine is worth five loads of turnips).
 - **Harvest festival**: every autumn, once the fields are in, each farming town celebrates the harvest (with ale,
-  if it has any).
+  if it has any). Celebrations cost food and gold (see *City life*).
+- **Irrigation**: with Irrigation, a field within three tiles of open water, a well or a water tower (or ten of an
+  aqueduct) gets a ditch along its edge when it is sown: a bigger harvest, and it keeps growing through a drought.
 
 ## Woods
 
@@ -308,7 +318,8 @@ filling up.
 - **Fire**: hearths, lamps and dry thatch start house fires, more often in big towns, in winter and in droughts.
   Wildfires and lightning set roofs alight too, and in a lawless town an arsonist might. Flames grow, damage the
   building and throw sparks onto neighbouring roofs and fields. Up to four able villagers run to fight a fire with
-  buckets (better with a well, or in the rain), and the alarm wakes a few sleepers at night. A burnt-out building
+  buckets (better with a well, much better near a **water tower** or with running water, or in the rain), and
+  the alarm wakes a few sleepers at night. Wet roofs near a water tower catch fewer sparks. A burnt-out building
   becomes a ruin; a scorched one is mended by the builders.
 - **Spoilage**: stored food rots unless it is eaten or traded away: quickly in summer, slowly in winter, half as
   fast with a storehouse and again with Preservation. Whatever the granaries can't hold (about 25 meals a person)
@@ -337,11 +348,11 @@ filling up.
   Wolves keep to the woods and their edges (within two tiles of standing trees) and only cross open, cleared land
   once they are starving. A town that clears its woods is safer from wolves, and pays for it in timber; a pasture
   beside the forest loses sheep.
-- **City life**: crowding breeds **filth**: more people, livestock and homelessness add to it, and wells, a
-  bathhouse and Sanitation clean it up. Filth means more and longer outbreaks, harsher fevers, overwhelmed doctors
-  and hospitals, and infant deaths. Big towns also breed **crime**: thieves raid the stores (and furs) more often,
-  sly and reckless folk turn to theft, fights break out more, and arson appears. Soldiers on watch and Feudal law
-  keep crime down, and temples help a little. Both lower happiness.
+- **Filth and crime**: crowding breeds **filth**: more people, packed streets, livestock, homelessness and foul
+  water add to it; wells, a bathhouse, Sanitation, running water and sewers clean it up. Big towns also breed
+  **crime**: thieves raid the stores (and furs) more often, sly and reckless folk turn to theft, fights break out
+  more, and arson appears. Soldiers on watch and Feudal law keep crime down, and temples help a little. Both lower
+  happiness. See *City life* below.
 - **Bears** den in the caves under the mountains and keep to the peaks and foothills: rare (two at most), and as
   strong as four wolves. One swipe can kill. They maul anyone who comes too close alone, but leave groups alone,
   and hunters leave them be. Alone, only an armed fighter has a real chance of killing one, and a tough one may
@@ -349,6 +360,53 @@ filling up.
   early spring. Outlaws camped in a cave live next door to one.
 - **Winter passes**: in winter, snow closes the mountains. No one can cross them until spring, so a town behind
   the peaks is cut off from trade, raids and help, and travellers caught out have to go around.
+
+## City life
+
+The bigger a town grows, the harder it is to keep healthy and content, and the better the rewards for a city that
+manages it. The tribe page shows a town's **Water** (how many of its people clean water reaches), **Crowding** (how
+packed its ground is, weighted by its size: a big, dense city scores highest) and **Fun** (cheer from its venues).
+
+- **Contentment**: crowds, noise and strangers weigh on a big town (a little for every two people past 25), and
+  people expect more as the town climbs the eras. A tavern, a temple, a market, a good table and a good night out
+  make up for it; a city that offers none of those slides toward discontent, crime and outcasts.
+- **Clean water**: a stream serves a dozen people, each **well** 20 more and each **water tower** 25 (Town on).
+  An **aqueduct** (a City's work: Aqueducts, 300 gold) brings running water to everyone. Short of water, people
+  queue and grumble, and drink from the ditch: more filth, more and harsher sickness.
+- **Sickness**: how often an outbreak starts depends on crowding, filth, clean water and the season; **sewers**
+  (Plumbing, 400 gold, a City with an aqueduct) cut it by more than half. How deadly it is depends on how packed the
+  streets are, the filth, clean water, and above all whether the sick are **tended**: each doctor at a clinic can
+  look after three patients and each surgeon at a hospital five. When the sick outnumber them, the rest lie alone,
+  get worse faster and recover more slowly. A neglected, crowded city loses people in every outbreak; a
+  well-run one hardly any. In a crowded city (Crowding 30+) an outbreak may turn into a **great plague**, the more
+  crowded the likelier: it spreads three times as fast and hits harder, quickly outnumbering the doctors. It goes
+  on the History screen with its toll.
+- **Entertainment** (a town keeps one of each; each serves so many people and pays its performers daily from the
+  treasury, and one the treasury can't pay stays dark):
+  - **Dance hall** (Village, Brewing; 60 gold, serves 40): cheer, and couples meet: more births.
+  - **Fight pit** (Village; 30 gold, serves 30): built under a fighting chief or in a big town. Bouts let off steam
+    (half the brawls), and the town takes a cut of the wagers, but it adds a little crime, and now and then a
+    fighter is hurt or killed.
+  - **Theatre** (Town, Drama; 150 gold, serves 60): the most cheer of the smaller venues, a little learning, and
+    less crime.
+  - **Brothel** (Town, Currency; 60 gold, serves 30): never under a pious or principled ruler; built where graft
+    runs high, devotion is low or the ruler is greedy or sly. It pays a tax, but adds crime, erodes devotion and
+    spreads sickness.
+  - **Arena** (City, Engineering; 500 gold, serves 120): the biggest cheer of all, and games at every celebration.
+- **Celebrations** (the holy day, the harvest, a new era, a coronation) cost food and gold, more for a bigger town
+  (a feast for everyone, decorations and musicians): a hamlet's feast costs a few coins, a city's over a hundred.
+  A town that can't pay holds a humble feast of bread and ale; one with no food to spare can't celebrate at all,
+  and its people notice.
+- **The treasury**: a town lives on its levy and market dues, tolls, gold from its mines, the pit's and the
+  brothel's cut, and a golden age. Performers' wages grow with the town. A fat treasury tempts the officials: each
+  day a little of whatever gold the town doesn't need (beyond 500 and 10 a head) goes missing, more where graft
+  runs high, so hoarding doesn't pay and a city has to keep earning to keep its venues lit.
+- **A compact town**: the island has room for 250 buildings in all, so towns tidy up as they grow: wells an
+  aqueduct has replaced are filled in, and towns keep at most three pastures (the island's flocks are capped
+  anyway) and three orchards.
+- **A golden age**: a City of 50 or more that keeps its people very content (happiness 85+), its streets clean
+  and its crime low enters a **golden age**: more trade and gold, faster learning and research, and more children.
+  It fades if happiness falls below 70, crime takes hold or famine strikes.
 
 ## Law and outlaws
 

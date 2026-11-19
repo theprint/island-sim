@@ -74,7 +74,9 @@ const char* buildingName(uint8_t type) {
                                          "Workshop", "Market", "Temple", "Tower", "Clinic", "Hospital",
                                          "School", "Pasture", "Dock", "Ruins", "Barracks", "Library", "Bathhouse",
                                          "Jail", "Dungeon", "Guardhouse", "Hideout", "Granary", "Windmill", "Bakery",
-                                         "Brewery", "Winery", "Tavern", "Orchard", "Mine"};
+                                         "Brewery", "Winery", "Tavern", "Orchard", "Mine", "Water tower",
+                                         "Aqueduct", "Sewers", "Dance hall", "Fight pit", "Theatre", "Brothel",
+                                         "Arena"};
   return type < B_COUNT ? n[type] : "?";
 }
 

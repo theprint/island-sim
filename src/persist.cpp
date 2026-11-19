@@ -183,6 +183,20 @@ static bool migrateV13(File& f) {
   Serial.println("migrated save v13 -> v14");
   return true;
 }
+// ---- v14 -> v15: truces, golden ages and spare room were added at the very end
+static bool migrateV14(File& f) {
+  const size_t keep = offsetof(World, truce);
+  const size_t v14 = (keep + alignof(World) - 1) / alignof(World) * alignof(World);
+  if ((size_t)f.size() != v14) {
+    Serial.printf("v14 save size %u, expected %u\n", (unsigned)f.size(), (unsigned)v14);
+    return false;
+  }
+  f.seek(0);
+  if (f.read((uint8_t*)&W, keep) != keep) return false;
+  memset((uint8_t*)&W + keep, 0, sizeof(W) - keep);
+  Serial.println("migrated save v14 -> v15");
+  return true;
+}
 static size_t oldTribeSize(size_t namePos) { return (namePos + 14 + alignof(Tribe) - 1) / alignof(Tribe) * alignof(Tribe); }
 static bool migrateOld(File& f, int ver) {
   size_t prefix, namePos;
@@ -238,7 +252,7 @@ bool loadWorld() {
   f.read((uint8_t*)hdr, sizeof(hdr));
   if (hdr[0] == WORLD_MAGIC && hdr[1] >= 6 && hdr[1] < WORLD_VERSION) {
     int ver = (int)hdr[1];
-    bool ok = ver == 6 ? migrateV6(f) : (ver == 13 ? migrateV13(f) : migrateOld(f, ver));
+    bool ok = ver == 6 ? migrateV6(f) : (ver == 13 ? migrateV13(f) : (ver == 14 ? migrateV14(f) : migrateOld(f, ver)));
     f.close();
     if (!ok) {  // never lose an island: keep the old save aside before a new one is made
       LittleFS.remove("/world.bak");
@@ -250,7 +264,7 @@ bool loadWorld() {
     if (ver <= 9) initFields();        // crops
     if (ver <= 10) youngTraits();      // upbringing
     if (ver <= 12) foundRulingHouses();  // families & dynasties
-    seedMilestones();                    // history (every older save)
+    if (ver <= 13) seedMilestones();     // history
     W.version = WORLD_VERSION;
     return true;
   }

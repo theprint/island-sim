@@ -296,6 +296,31 @@ static void printStats() {
     Serial.printf("    %s gold %u corrupt %d infamy %d cells %d/%d guards %d jailors %d bandits %d captives %d banditHits %d duel %d\n",
                   T.outlaw ? "OUTLAWS" : "law", T.gold, T.corruption, T.infamy, T.prisoners, T.cells, jobs[J_GUARD],
                   jobs[J_JAILOR], jobs[J_BANDIT], captives, T.banditHits, T.duelA ? 1 : 0);
+    {
+      int nb[B_COUNT] = {0}, irrig = 0;
+      for (int i = 0; i < MAX_BUILDINGS; i++)
+        if (W.b[i].tribe == k && W.b[i].type < B_COUNT && W.b[i].progress >= 100) nb[W.b[i].type]++;
+      for (int i = 0; i < MAP_N; i++)
+        irrig += (W.tiles[i].t & TF_MASK) == T_FARM && (W.tiles[i].t & TF_IRRIG) && (W.tiles[i].meta & 7) == k + 1;
+      Serial.printf("    city water %d%% crowding %d fun %d golden %d truce %d | wells %d towers %d aqueduct %d sewers %d | "
+                    "dance %d pit %d theatre %d brothel %d arena %d | irrigated %d/%d\n",
+                    waterOf(k), densityOf(k), funOf(k), W.golden[k], W.truce[k], nb[B_WELL], nb[B_WATERTOWER],
+                    nb[B_AQUEDUCT], nb[B_SEWER], nb[B_DANCEHALL], nb[B_PIT], nb[B_THEATRE], nb[B_BROTHEL], nb[B_ARENA],
+                    irrig, T.farms);
+      Serial.print("    bldg");
+      for (int t = 1; t < B_COUNT; t++) if (nb[t]) Serial.printf(" %s:%d", buildingName(t), nb[t]);
+      Serial.println();
+    }
+  }
+  {
+    int used = 0;
+    int ruins = 0, unowned = 0;
+    for (int i = 0; i < MAX_BUILDINGS; i++) {
+      used += W.b[i].type != B_NONE;
+      ruins += W.b[i].type == B_RUIN;
+      unowned += W.b[i].type != B_NONE && W.b[i].type != B_RUIN && W.b[i].tribe >= MAX_TRIBES;
+    }
+    Serial.printf("buildings %d/%d (ruins %d, unowned %d)\n", used, MAX_BUILDINGS, ruins, unowned);
   }
   extern void printDeathTally();
   printDeathTally();
@@ -460,6 +485,8 @@ void setup() {
   persistInit();
   if (loadWorld()) {
     ensureTraits();  // older saves had no personalities
+    tribeCounts();
+    cityMetricsAll();
     Serial.printf("Loaded island: year %d, %d villagers\n", curYear(), countAlive());
     uiInit();
   } else {
