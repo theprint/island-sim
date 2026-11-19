@@ -234,6 +234,9 @@ static const char* const A_BREWERY[] = {"..TTTT..", ".TTTTTT.", "TTTTTTTT", "ttt
 static const char* const A_WINERY[] = {"..TTTT..", ".TTTTTT.", "TTTTTTTT", "tttttttt", ".cccccc.", ".c+cckk.", "B+Bcckk.", "BBB....."};
 static const char* const A_TAVERN[] = {"...TT...", "..TTTT..", ".TTTTTT.", "TTTTTTTT", "tttttttt", "clcclccY", "cccccccY",
                                        "clckkclc", "ccckkccc"};
+// a timbered adit into the rock, with a spoil heap
+static const char* const A_MINE[] = {"..RRRR..", ".RRRRRR.", "RRBBBBRR", "RRbkkbRR", "RRbkkbRM", "RMbkkbMM",
+                                     "MMbkkbMg", "MMMMMMgg"};
 static const char* const A_ORCHARD[] = {".ee..ee.", "eeEeeeEe", "eEEeEEEe", ".EE..EE.", "..q...q.", "..q...q.", "........", "........"};
 
 enum { S_TENT, S_HUT, S_HOUSE, S_STORE, S_WELL, S_WORKSHOP, S_MARKET, S_TEMPLE, S_TOWER, S_RUIN, S_SCAFF, S_FOUND,
@@ -243,7 +246,7 @@ enum { S_TENT, S_HUT, S_HOUSE, S_STORE, S_WELL, S_WORKSHOP, S_MARKET, S_TEMPLE, 
        S_WOLF0, S_WOLF1, S_BARRACKS, S_LIBRARY, S_BATH, S_FLAME,
        S_JAIL, S_DUNGEON, S_GUARDH, S_HIDEOUT, S_BEAR0, S_BEAR1, S_WAGON,
        S_BARLEY, S_HOPS, S_TURNIP, S_CARROT, S_CABBAGE, S_BEET,
-       S_GRANARY, S_MILL, S_BAKERY, S_BREWERY, S_WINERY, S_TAVERN, S_ORCHARD, S_NUM };
+       S_GRANARY, S_MILL, S_BAKERY, S_BREWERY, S_WINERY, S_TAVERN, S_ORCHARD, S_MINE, S_NUM };
 static Spr spr[S_NUM];
 
 // ground tiles (8x8 index arrays)
@@ -353,7 +356,7 @@ void renderInit() {
   spr[S_BARLEY] = MK(A_BARLEY); spr[S_HOPS] = MK(A_HOPS); spr[S_TURNIP] = MK(A_TURNIP); spr[S_CARROT] = MK(A_CARROT);
   spr[S_CABBAGE] = MK(A_CABBAGE); spr[S_BEET] = MK(A_BEET);
   spr[S_GRANARY] = MK(A_GRANARY); spr[S_MILL] = MK(A_MILL); spr[S_BAKERY] = MK(A_BAKERY); spr[S_BREWERY] = MK(A_BREWERY);
-  spr[S_WINERY] = MK(A_WINERY); spr[S_TAVERN] = MK(A_TAVERN); spr[S_ORCHARD] = MK(A_ORCHARD);
+  spr[S_WINERY] = MK(A_WINERY); spr[S_TAVERN] = MK(A_TAVERN); spr[S_ORCHARD] = MK(A_ORCHARD); spr[S_MINE] = MK(A_MINE);
   genGround();
   buildPalettes();
 }
@@ -670,6 +673,7 @@ static void drawBuilding(Canvas& c, const Building& b) {
     case B_WINERY: s = S_WINERY; break;
     case B_TAVERN: s = S_TAVERN; break;
     case B_ORCHARD: s = S_ORCHARD; break;
+    case B_MINE: s = S_MINE; break;
     case B_DOCK: {
       s = S_DOCK;
       // a little boat moored on the first neighbouring water tile, bobbing gently
@@ -711,6 +715,9 @@ static void drawBuilding(Canvas& c, const Building& b) {
       int n = season == AUTUMN ? imin(6, b.pad / 2 + 1) : 6;
       for (int k = 0; k < n; k++) wpix(c, x0 + ax[k], y0 + ay[k], dot);
     }
+  }
+  if (type == B_MINE && !building && b.pad && b.progress >= 100) {  // a gold seam glints in the spoil
+    wpix(c, x0 + 6, y0 + 6, p[P_GOLD]); wpix(c, x0 + 7, y0 + 7, p[P_GOLD]); wpix(c, x0 + 1, y0 + 4, p[P_GOLD]);
   }
   if (b.hp < 55 && type != B_RUIN) {  // in poor repair: cracks and holes
     uint32_t h = hash32(b.x * 131 + b.y * 7);
@@ -859,7 +866,7 @@ static void drawVillagerAt(Canvas& c, const Villager& v, int wx, int wy, const u
   // carried goods
   if (v.carryAmt && v.carry) {
     static const uint8_t carryCol[R_COUNT] = {P_WHEAT, P_WHEAT, P_BROWN, P_LGREY, P_WATER, P_GREY, P_WHEAT, P_ORANGE, P_RED,
-                                              P_DBROWN, P_BERRY, P_STRAW, P_CROP};
+                                              P_DBROWN, P_BERRY, P_STRAW, P_CROP, P_DGREY};
     uint8_t ci = carryCol[v.carry < R_COUNT ? v.carry : 0];
     int cx = wx + 3, cy = wy + (child ? 1 : -1) + bob;
     wpix(c, cx, cy, p[ci]); wpix(c, cx + 1, cy, p[ci]); wpix(c, cx, cy + 1, p[ci]); wpix(c, cx + 1, cy + 1, p[ci]);

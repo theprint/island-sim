@@ -72,7 +72,7 @@ enum FoodGroup { FG_GRAIN, FG_VEG, FG_FRUIT, FG_MEAT, FG_FISH, FG_COUNT };
 enum BType : uint8_t { B_NONE, B_CENTER, B_TENT, B_HUT, B_HOUSE, B_STORE, B_WELL, B_WORKSHOP, B_MARKET, B_TEMPLE, B_TOWER,
                        B_CLINIC, B_HOSPITAL, B_SCHOOL, B_PASTURE, B_DOCK, B_RUIN, B_BARRACKS, B_LIBRARY, B_BATHHOUSE,
                        B_JAIL, B_DUNGEON, B_GUARDHOUSE, B_HIDEOUT,
-                       B_GRANARY, B_WINDMILL, B_BAKERY, B_BREWERY, B_WINERY, B_TAVERN, B_ORCHARD, B_COUNT };
+                       B_GRANARY, B_WINDMILL, B_BAKERY, B_BREWERY, B_WINERY, B_TAVERN, B_ORCHARD, B_MINE, B_COUNT };
 #define JAIL_CELLS 6
 #define DUNGEON_CELLS 20
 struct Building {
@@ -80,9 +80,9 @@ struct Building {
   uint8_t progress;  // 0..100 (100 = complete)
   uint8_t hp;        // 0..100 condition: weather, age and fire wear it down, builders mend it
   uint8_t ntype;     // upgrade target (B_NONE if not upgrading)
-  uint8_t age;       // days as ruin
+  uint8_t age;       // days as ruin; orchards: age; mines: what is left of the vein
   uint8_t fire;      // 0 or burning intensity 1..12
-  uint8_t pad;       // orchards: apples left on the trees this autumn
+  uint8_t pad;       // orchards: apples left on the trees this autumn; mines: 1 = a gold vein
 };
 inline bool isStoneB(uint8_t t) {
   return t == B_CENTER || t == B_HOUSE || t == B_WELL || t == B_TEMPLE || t == B_TOWER || t == B_HOSPITAL ||
@@ -102,7 +102,7 @@ enum VState : uint8_t { S_IDLE, S_TOWORK, S_WORK, S_DELIVER, S_GOHOME, S_SLEEP, 
                         S_COUNT };
 #define EDU_EDUCATED 40   // edu points a child needs to grow up "educated"
 enum Res : uint8_t { R_NONE, R_FOOD, R_WOOD, R_STONE, R_FISH, R_PELT, R_GRAIN, R_VEG, R_FRUIT, R_ALE, R_WINE, R_BARLEY,
-                     R_HOPS, R_COUNT };
+                     R_HOPS, R_IRON, R_COUNT };
 // villager task codes shared by the sim and the activity text
 #define TASK_FIRE 20     // fighting a fire (aux = building)
 #define TASK_REPAIR 10   // mending a building (aux = building)
@@ -228,6 +228,8 @@ struct Tribe {
   uint16_t eaten[FG_COUNT];  // what the town has been eating lately, by food group (fades daily)
   uint8_t variety;           // food groups making up a real share of the diet (0..5)
   uint8_t harvestYear;       // low byte of the year the harvest festival was last held
+  // ---- mines
+  int16_t iron;              // tools for the smiths, arms for the soldiers and guards
   char name[14];
 };
 inline bool hasTech(const Tribe& T, int t) { return (T.techs >> t) & 1; }
@@ -238,7 +240,7 @@ struct Chron { uint16_t day; uint8_t tribe; uint8_t x, y; char text[43]; };
 struct Settings { uint8_t speed, zoom, sound, bright, tour, pad[3]; };
 
 #define WORLD_MAGIC 0x4D575244u
-#define WORLD_VERSION 11u
+#define WORLD_VERSION 12u
 #define FAITH_MAX 20
 
 struct World {

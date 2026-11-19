@@ -3,7 +3,6 @@
 Ideas to consider later. Not prioritized.
 
 ## Economy & professions
-- **Mines**: mountain and foothill mines for iron and gold, worked by miners.
 - **Craftsmen**: tailors, tanners, carpenters and so on, turning raw goods into better ones (smiths, millers,
   bakers and brewers exist).
 - **Fishing boats**: put to sea from a dock and bring in more than shore fishing. (Today a dock only lets fishers

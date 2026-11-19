@@ -65,7 +65,7 @@ const char* buildingName(uint8_t type) {
                                          "Workshop", "Market", "Temple", "Tower", "Clinic", "Hospital",
                                          "School", "Pasture", "Dock", "Ruins", "Barracks", "Library", "Bathhouse",
                                          "Jail", "Dungeon", "Guardhouse", "Hideout", "Granary", "Windmill", "Bakery",
-                                         "Brewery", "Winery", "Tavern", "Orchard"};
+                                         "Brewery", "Winery", "Tavern", "Orchard", "Mine"};
   return type < B_COUNT ? n[type] : "?";
 }
 
@@ -150,7 +150,7 @@ void villagerActivity(const Villager& v, char* out, int n) {
     case S_GOHOME: snprintf(out, n, "Heading home"); return;
     case S_DELIVER: {
       static const char* const r[R_COUNT] = {"", "food", "wood", "stone", "fish", "pelts", "grain", "vegetables", "apples",
-                                             "ale", "wine", "barley", "hops"};
+                                             "ale", "wine", "barley", "hops", "iron ore"};
       snprintf(out, n, "Hauling %d %s", v.carryAmt, r[v.carry < R_COUNT ? v.carry : 0]);
       return;
     }
@@ -205,7 +205,10 @@ void villagerActivity(const Villager& v, char* out, int n) {
       else snprintf(out, n, "Tending the fields");
       return;
     case J_WOOD: snprintf(out, n, going ? "Looking for trees" : "Chopping a tree"); return;
-    case J_MINER: snprintf(out, n, going ? "Walking to the hills" : "Breaking stone"); return;
+    case J_MINER:
+      if (v.task == 1) snprintf(out, n, going ? "Off to the mine" : "Down the mine");
+      else snprintf(out, n, going ? "Walking to the hills" : "Breaking stone");
+      return;
     case J_BUILDER:
       if (v.task == TASK_REPAIR) snprintf(out, n, going ? "Off to make repairs" : "Mending a building");
       else if (v.task == 6) snprintf(out, n, going ? "Off to fix the road" : "Laying cobbles");

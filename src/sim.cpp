@@ -219,6 +219,7 @@ static const BInfo BI[B_COUNT] = {
     {14, 8, 1, 0, TC_BREWING},         // WINERY (apples -> wine)
     {18, 8, 1, 0, TC_BREWING},         // TAVERN
     {6, 0, 0, 0, TC_HUSBANDRY},        // ORCHARD (apple trees: fruit in autumn)
+    {14, 6, 1, 0, TC_SMITHING},        // MINE (dug into a foothill at the mountain face: iron, or with luck gold)
 };
 
 #define TB(t) (1u << (t))
@@ -232,7 +233,7 @@ const TechInfo techInfo[TC_COUNT] = {
     {"Boatbuilding", 180, 0, FL_FOOD, "Docks & boats"},
     {"Theology", 220, TB(TC_WRITING), FL_LORE, "Temple & priests"},
     {"Currency", 240, TB(TC_WRITING), FL_CRAFT, "Market, richer caravans"},
-    {"Smithing", 260, TB(TC_MASONRY), FL_CRAFT, "Workshop & smiths"},
+    {"Smithing", 260, TB(TC_MASONRY), FL_CRAFT, "Workshop, smiths & mines"},
     {"Medicine", 520, TB(TC_HERBALISM) | TB(TC_WRITING), FL_LORE, "Hospital & surgeons"},
     {"Road building", 440, TB(TC_MASONRY), FL_CRAFT, "Paved roads"},
     {"Astronomy", 640, TB(TC_THEOLOGY) | TB(TC_WRITING), FL_LORE, "Faster research, weather lore"},
@@ -357,6 +358,29 @@ static bool pDockSite(int x, int y, void* c) {
     if (inMap(nx, ny) && terr(nx, ny) == T_WATER) return true;
   }
   return false;
+}
+
+// a mine goes into a foothill at the foot of the mountains, on our land or unclaimed ground
+static bool pMineSite(int x, int y, void* c) {
+  PlaceCtx* p = (PlaceCtx*)c;
+  if (cheb(x, y, p->cx, p->cy) > p->rmax) return false;
+  const Tile& t = tileAt(x, y);
+  if (t.bld || (t.t & (TF_MASK | TF_RESERVED)) != T_HILL) return false;
+  uint8_t o = t.meta & 7;
+  if (o && o != p->tribe + 1) return false;
+  bool face = false;
+  for (int d = 0; d < 8; d++) {
+    int nx = x + DX[d], ny = y + DY[d];
+    if (!inMap(nx, ny)) continue;
+    if (tileAt(nx, ny).bld) return false;
+    face |= terr(nx, ny) == T_MOUNTAIN;
+  }
+  return face;
+}
+static int findMineSite(int k, int rmax) {
+  Tribe& T = W.t[k];
+  PlaceCtx p = {k, T.cx, T.cy, 0, rmax, false};
+  return bfs(T.cx, T.cy, pMineSite, &p, 2200);
 }
 
 static int findDockSite(int k, int rmax) {
@@ -513,7 +537,7 @@ static void releaseTarget(Villager& v) {
 // diagnostics: deaths by cause since boot (serial 's')
 static const char* const deathCauses[] = {"old age", "sickness", "hunger", "infant fever", "wolves", "a wolf", "the storm",
                                           "a skirmish", "a raid", "a fight", "an accident", "lightning", "prison",
-                                          "execution", "trial by combat", "an ambush", "a bear", "bandits"};
+                                          "execution", "trial by combat", "an ambush", "a bear", "bandits", "a cave-in"};
 static const int NCAUSE = sizeof(deathCauses) / sizeof(deathCauses[0]);
 static uint16_t deathTally[NCAUSE + 1];
 void printDeathTally() {
@@ -636,6 +660,7 @@ static int16_t* stockOf(Tribe& T, uint8_t r) {
     case R_WINE: return &T.wine;
     case R_BARLEY: return &T.barley;
     case R_HOPS: return &T.hops;
+    case R_IRON: return &T.iron;
     default: return &T.food;  // food and fish
   }
 }
@@ -649,9 +674,15 @@ static void deposit(Tribe& T, uint8_t r, int amt) {
 }
 // what a load of each good is worth in trade (a load of food = 1)
 static int goodValue(uint8_t r) {
-  static const uint8_t v[R_COUNT] = {0, 1, 1, 1, 1, 5, 1, 1, 2, 3, 5, 1, 2};
+  static const uint8_t v[R_COUNT] = {0, 1, 1, 1, 1, 5, 1, 1, 2, 3, 5, 1, 2, 3};
   if (r == R_PELT) return curSeason() == WINTER || curSeason() == AUTUMN ? 6 : 4;
   return r < R_COUNT ? v[r] : 1;
+}
+
+// iron a town wants on hand: tools for its smiths, arms for its soldiers and guards
+static int ironWanted(const Tribe& T, int k) {
+  int w = (countB(k, B_WORKSHOP) ? 12 : 0) + T.soldiers * 2 + jobCount(k, J_GUARD) * 2;
+  return w ? w + 6 : 0;
 }
 
 static void wander(Villager& v, int ax, int ay, int r, uint8_t st) {
@@ -1071,9 +1102,33 @@ static void decide(Villager& v) {
     case J_WOOD:
       if (goFind(v, pWood, nullptr, 2600)) { startWork(v, 0, 50); ok = true; }
       break;
-    case J_MINER:
-      if (goFind(v, pStone, nullptr, 3200)) { startWork(v, 0, 60); ok = true; }
+    case J_MINER: {
+      // down the mine while there is ore to win (gold always; iron while the town wants it), otherwise quarry stone
+      // a gold seam first, then the nearest iron mine if the town wants iron
+      int m = -1, md = 1 << 20;
+      bool wantIron = T.iron < ironWanted(T, v.tribe) + 30;
+      for (int i = 0; i < MAX_BUILDINGS; i++) {
+        const Building& b = W.b[i];
+        if (b.type != B_MINE || b.tribe != v.tribe || b.progress < 100 || !b.age || !(b.pad || wantIron)) continue;
+        int d = cheb(v.x, v.y, b.x, b.y) - (b.pad ? 1000 : 0);
+        if (d < md) { md = d; m = i; }
+      }
+      bool dig = m >= 0 && (T.stone >= 25 + T.era * 10 || rndi(3));
+      if (dig) {  // a shaft takes three at most
+        int crew = 0;
+        for (int i = 0; i < MAX_VILLAGERS && crew < 3; i++) {
+          const Villager& o = W.v[i];
+          crew += o.alive && &o != &v && o.job == J_MINER && o.task == 1 && o.aux == m && (o.state == S_TOWORK || o.state == S_WORK);
+        }
+        dig = crew < 3;
+      }
+      if (dig && goTo(v, W.b[m].x, W.b[m].y)) {
+        v.aux = m; v.task = 1; v.state = S_TOWORK; v.timer = workScale(v, J_MINER, 70); v.stuck = 0; ok = true;
+      } else if (T.stone < 100 + T.era * 50 + T.repairs * 2 && goFind(v, pStone, nullptr, 3200)) {  // stone while it's wanted
+        startWork(v, 0, 60); ok = true;
+      }
       break;
+    }
     case J_BUILDER:
       // a building close to collapse first, then the current project, then general upkeep, then roads
       if (goRepair(v, worstBuilding(v.tribe, 40))) { ok = true; break; }
@@ -1116,11 +1171,49 @@ static void decide(Villager& v) {
   if (!ok) wander(v, T.cx, T.cy, 4, S_WANDER);
 }
 
+// ---- mines: a shift underground wins iron ore (or gold), wears down the vein, and now and then the roof comes down
+static void mineShift(Villager& v, int idx, int bi, bool tools, bool seen) {
+  Building& m = W.b[bi];
+  Tribe& T = W.t[v.tribe];
+  char nm[12]; villagerName(v, nm);
+  int risk = (hasTech(T, TC_ENGINEERING) ? 4 : 8) * (hasPers(v, PT_RECKLESS) ? 2 : 1) * (m.hp < 50 ? 2 : 1);
+  if (chance(risk)) {  // a cave-in
+    m.hp = m.hp > 25 ? m.hp - 25 : 1;
+    int dmg = 30 + rndi(60);
+    if (v.health <= dmg) {
+      chronicle(v.tribe, m.x, m.y, "A cave-in at the mine of %s killed %s", T.name, nm);
+      killVillager(idx, "a cave-in");
+      return;
+    }
+    v.health -= dmg;
+    chronicle(v.tribe, m.x, m.y, "A cave-in at the mine of %s! %s was hurt", T.name, nm);
+    if (seen) fxTile(FX_DUST, m.x, m.y);
+    return;
+  }
+  bool strong = hasPers(v, PT_STRONG);
+  if (m.pad) {  // gold: straight into the treasury, and a little into the miner's own purse
+    int g = 2 + rndi(3) + (strong ? 1 : 0);
+    T.gold = imin(60000, T.gold + g);
+    v.purse = (uint8_t)imin(255, v.purse + 1);
+    if (rndi(3) == 0) m.age--;
+    if (seen) fxTile(FX_COIN, m.x, m.y);
+  } else {
+    v.carry = R_IRON; v.carryAmt = 2 + (strong ? 1 : 0) + (tools ? 1 : 0);
+    if (rndi(2)) m.age--;  // an iron seam runs deep
+    if (seen) fxTile(FX_DUST, m.x, m.y);
+  }
+  if (g_follow == idx) sfx(SFX_MINE);
+  if (!m.age) {
+    chronicle(v.tribe, m.x, m.y, m.pad ? "The gold of %s's mine runs out" : "The mine of %s is worked out", T.name);
+    ruinBuilding(bi);
+  }
+}
+
 static void finishWork(Villager& v, int idx) {
   Tribe& T = W.t[v.tribe];
   Tile& t = tileAt(v.tx, v.ty);
   t.t &= ~TF_RESERVED;
-  bool ws = tribeHas(v.tribe, B_WORKSHOP);
+  bool ws = tribeHas(v.tribe, B_WORKSHOP) && T.iron > 0;  // iron tools from the smithy
   bool seen = tileOnScreen(v.x, v.y);
   bool followed = g_follow == idx;
   uint8_t tt = t.t & TF_MASK;
@@ -1217,7 +1310,11 @@ static void finishWork(Villager& v, int idx) {
         }
       } else T.knowledge++;
       break;
-    case J_SURGEON: case J_TEACHER: case J_SMITH:
+    case J_SMITH:  // forging and mending iron tools: they wear out, so the smithy eats iron
+      T.knowledge++;
+      if (T.iron > 0 && rndi(2)) T.iron--;
+      break;
+    case J_SURGEON: case J_TEACHER:
       T.knowledge++;
       break;
     case J_MILLER: {  // grain -> flour
@@ -1325,6 +1422,11 @@ static void finishWork(Villager& v, int idx) {
       }
       break;
     case J_MINER:
+      if (v.task == 1) {  // a shift down the mine
+        if (!t.bld || W.b[t.bld - 1].type != B_MINE || W.b[t.bld - 1].tribe != v.tribe || !W.b[t.bld - 1].age) break;
+        mineShift(v, idx, t.bld - 1, ws, seen);
+        break;
+      }
       if (tt == T_HILL && t.res > 0) {
         t.res--;
         v.carry = R_STONE;
@@ -1370,7 +1472,11 @@ static void finishWork(Villager& v, int idx) {
         if (b.ntype) { b.type = b.ntype; b.ntype = 0; }
         b.hp = 100;
         T.project = 0;
-        if (b.type >= B_STORE && b.type != B_RUIN)
+        if (b.type == B_MINE) {  // what's in the hill? Mostly iron; one mine in five strikes gold
+          b.pad = chance(200) ? 1 : 0;
+          b.age = b.pad ? 90 + rndi(80) : 160 + rndi(96);
+          chronicle(v.tribe, b.x, b.y, b.pad ? "%s strikes gold!" : "%s opens an iron mine", T.name);
+        } else if (b.type >= B_STORE && b.type != B_RUIN)
           chronicle(v.tribe, b.x, b.y, strchr("AEIOU", buildingName(b.type)[0]) ? "%s built an %s" : "%s built a %s", T.name,
                     buildingName(b.type));
         if (b.type == B_PASTURE)
@@ -1442,6 +1548,7 @@ static int tradeReserve(const Tribe& T, int k, uint8_t r) {
     case R_WINE: return 6;
     case R_BARLEY: return countB(k, B_BREWERY) ? 30 : 5;
     case R_HOPS: return countB(k, B_BREWERY) ? 10 : 0;
+    case R_IRON: return ironWanted(T, k);
     default: return 1000;
   }
 }
@@ -1511,6 +1618,10 @@ static void doRaid(Villager& v) {
     int a = imin((int)imax(0, P.ale), 4), w = imin((int)imax(0, P.wine), 2);
     P.ale -= a; P.wine -= w;
     W.t[v.tribe].ale = imin(30000, W.t[v.tribe].ale + a); W.t[v.tribe].wine = imin(30000, W.t[v.tribe].wine + w);
+    if (P.iron >= 2) {  // iron makes better blades: the raider's kit improves
+      P.iron -= 2;
+      v.notoriety = (uint8_t)imin(255, v.notoriety + 1);
+    }
   }
   if (P.liege && P.liege - 1 != v.tribe) relAdd(v.tribe, P.liege - 1, -8);  // their lord takes note
   if (tileOnScreen(v.x, v.y)) fxTile(FX_DUST, v.x, v.y);
@@ -2267,6 +2378,14 @@ static void assignJobs(int k) {
   w[J_WOOD] = T.wood < 20 + T.era * 10 + winterWood ? 4 + (winterWood ? 2 : 0) : (T.wood < woodCap ? 2 : 0);
   w[J_MINER] = T.era >= 1 ? (T.stone < 25 + T.era * 10 ? 3 : (T.stone < stoneCap ? 1 : 0))
                           : (T.stone < 10 && T.pop >= 8 ? 1 : 0);
+  // a crew for the mine, while it has ore the town wants (gold always)
+  for (int i = 0; i < MAX_BUILDINGS; i++) {
+    const Building& b = W.b[i];
+    if (b.type == B_MINE && b.tribe == k && b.progress >= 100 && b.age && (b.pad || T.iron < ironWanted(T, k) + 30)) {
+      w[J_MINER] += 2;
+      break;
+    }
+  }
   // coast and game near?
   g_predTribe = k;
   bool coast = bfs(T.cx, T.cy, pShore, nullptr, 1800) >= 0;
@@ -2366,6 +2485,9 @@ static void chooseProject(int k) {
   for (int i = 0; i < MAX_VILLAGERS; i++) kids += W.v[i].alive && W.v[i].tribe == k && W.v[i].job == J_CHILD;
   g_predTribe = k;
   bool coast = bfs(T.cx, T.cy, pShore, nullptr, 900) >= 0;
+  // a mine, if there are mountains within reach (a town may work two)
+  int mineSite = -1;
+  if (canBuild(k, B_MINE) && countB(k, B_MINE) < (T.era >= 3 ? 2 : 1) && !T.outlaw) mineSite = findMineSite(k, 10 + T.era * 3);
   if (T.pop + buffer > T.housing) {
     if (canBuild(k, B_HOUSE) && T.stone >= BI[B_HOUSE].stone + 2) want = B_HOUSE;
     else if (T.era >= 1 || T.wood >= 14) want = B_HUT;
@@ -2383,6 +2505,7 @@ static void chooseProject(int k) {
         {B_DOCK, !countB(k, B_DOCK) && coast},
         {B_MARKET, !countB(k, B_MARKET)},
         {B_WORKSHOP, !countB(k, B_WORKSHOP)},
+        {B_MINE, mineSite >= 0},
         {B_TEMPLE, !countB(k, B_TEMPLE)},
         {B_HOSPITAL, !countB(k, B_HOSPITAL) && T.pop >= 18},
         {B_LIBRARY, !countB(k, B_LIBRARY) && T.pop >= 16},
@@ -2430,7 +2553,7 @@ static void chooseProject(int k) {
     T.project = upgrade + 1;
   } else {
     int rmax = 4 + T.era * 2 + (T.pop > 25 ? 2 : 0);
-    int s = want == B_DOCK ? findDockSite(k, rmax + 4) : findBuildSite(k, 2, rmax);
+    int s = want == B_DOCK ? findDockSite(k, rmax + 4) : (want == B_MINE ? mineSite : findBuildSite(k, 2, rmax));
     if (s < 0) return;
     int b = placeBuilding(want, k, s % MAP_W, s / MAP_W, false);
     if (b < 0) return;
@@ -2534,7 +2657,9 @@ static void tradeDecision(int k) {
   else if (brewery && T.hops < 4) need = R_HOPS;
   else if (brewery && T.barley < 9) need = R_BARLEY;
   else if (countB(k, B_TAVERN) && T.ale + T.wine < T.pop / 8 + 2) need = R_ALE;
+  else if (T.iron < ironWanted(T, k) / 2) need = R_IRON;  // no mine of our own: buy iron for tools and arms
   if (T.pelts > T.pop / 3 + 2) offer = R_PELT;
+  else if (T.iron > ironWanted(T, k) + 12) offer = R_IRON;
   else if (T.wine > tradeReserve(T, k, R_WINE) + 4) offer = R_WINE;
   else if (T.ale > tradeReserve(T, k, R_ALE) + 8) offer = R_ALE;
   else if (T.fruit > tradeReserve(T, k, R_FRUIT) + 10) offer = R_FRUIT;
@@ -2555,6 +2680,8 @@ static void tradeDecision(int k) {
     int swords = T.soldiers + jobCount(k, J_GUARD);
     if (P.infamy >= 70 && swords < 2) continue;
     if (P.infamy >= 85) continue;
+    // nobody takes a wagonload of what their own stores are already overflowing with
+    if (offer != R_NONE && *stockOf(P, offer) > tradeReserve(P, p, offer) * 3 + 20) continue;
     int dist = cheb(T.cx, T.cy, P.cx, P.cy);
     // markets, taverns, breweries and wineries draw traders
     int score = rel - dist / 2 + (tribeHas(p, B_MARKET) ? 10 : 0) + (tribeHas(p, B_TAVERN) ? 6 : 0) +
@@ -2565,7 +2692,7 @@ static void tradeDecision(int k) {
     if (need != R_NONE && spare(need)) pWant = need;
     else if (offer != R_NONE) {
       // friendly exchange of surpluses
-      static const uint8_t swap[] = {R_WOOD, R_STONE, R_FOOD, R_FRUIT, R_VEG, R_GRAIN, R_ALE, R_WINE};
+      static const uint8_t swap[] = {R_WOOD, R_STONE, R_FOOD, R_FRUIT, R_VEG, R_GRAIN, R_ALE, R_WINE, R_IRON};
       for (uint8_t r : swap)
         if (r != offer && spare(r) && *stockOf(T, r) < tradeReserve(T, k, r) * 2) { pWant = r; break; }
     }
@@ -3413,7 +3540,10 @@ static int fightStrength(const Villager& v) {
     default: break;
   }
   if (isBand(v.tribe)) s += imin(v.notoriety, 12) / 2;  // a bandit's gear
-  else if ((v.job == J_SOLDIER || v.job == J_GUARD) && hasTech(W.t[v.tribe], TC_TACTICS)) s += 3;
+  else if (v.job == J_SOLDIER || v.job == J_GUARD) {
+    if (hasTech(W.t[v.tribe], TC_TACTICS)) s += 3;
+    if (v.tribe < MAX_TRIBES && W.t[v.tribe].iron > 0) s += 3;  // iron blades and mail
+  }
   if (hasPers(v, PT_STRONG)) s += 4;
   if (hasPers(v, PT_BRAVE)) s += 3;
   if (hasPers(v, PT_RECKLESS) || hasPers(v, PT_QUARREL) || hasPers(v, PT_SOCIOPATH)) s += 2;
@@ -4583,6 +4713,9 @@ static void lawDaily(int k) {
   int jails = countB(k, B_JAIL) + countB(k, B_DUNGEON);
   if (jails && T.wood > 0) T.wood -= imin((int)T.wood, jails);
   if (countB(k, B_DUNGEON) && T.stone > 0 && rndi(2)) T.stone--;
+  // blades and mail need mending: a little iron every few days per handful of soldiers and guards
+  int arms = jobCount(k, J_SOLDIER) + jobCount(k, J_GUARD);
+  if (arms && T.iron > 0 && rndi(3) == 0) T.iron -= imin((int)T.iron, (arms + 3) / 4);
 }
 
 // a dying tribe with friends goes to live with them rather than fade away

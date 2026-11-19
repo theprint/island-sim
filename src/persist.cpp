@@ -167,6 +167,31 @@ static bool migrateV9(File& f) {
   Serial.println("migrated save v9 -> v10");
   return true;
 }
+// ---- v10/v11 -> v12: tribes gained an iron store, just before the name (streamed like the others)
+static bool migrateV11(File& f) {
+  const size_t prefix = offsetof(Tribe, iron);  // in v11 the name sat exactly where iron is now
+  const size_t tribe11 = (prefix + 14 + alignof(Tribe) - 1) / alignof(Tribe) * alignof(Tribe);
+  const size_t pre = offsetof(World, t), post = sizeof(World) - offsetof(World, chron);
+  if ((size_t)f.size() != pre + tribe11 * MAX_TRIBES + post) {
+    Serial.printf("v11 save size %u unexpected\n", (unsigned)f.size());
+    return false;
+  }
+  f.seek(0);
+  if (f.read((uint8_t*)&W, pre) != pre) return false;
+  for (int k = 0; k < MAX_TRIBES; k++) {
+    uint8_t buf[sizeof(Tribe) + 8];
+    if (f.read(buf, tribe11) != tribe11) return false;
+    Tribe& d = W.t[k];
+    memset(&d, 0, sizeof(d));
+    memcpy(&d, buf, prefix);
+    memcpy(d.name, buf + prefix, sizeof(d.name));
+    if (d.alive && !d.outlaw) d.iron = 10 + d.era * 5;  // the tools and blades they already had
+  }
+  if (f.read((uint8_t*)&W + offsetof(World, chron), post) != post) return false;
+  Serial.println("migrated save v11 -> v12");
+  return true;
+}
+
 // fields from before crops existed: call them wheat on good soil
 static void initFields() {
   for (int i = 0; i < MAP_N; i++) {
@@ -228,12 +253,16 @@ bool loadWorld() {
     W.version = WORLD_VERSION;
     return true;
   }
-  if (hdr[0] == WORLD_MAGIC && hdr[1] == 10 && f.size() == sizeof(W)) {
-    f.seek(0);
-    size_t n = f.read((uint8_t*)&W, sizeof(W));
+  if (hdr[0] == WORLD_MAGIC && (hdr[1] == 10 || hdr[1] == 11)) {  // v10 and v11 share a layout
+    bool ok = migrateV11(f);
     f.close();
-    if (n != sizeof(W)) return false;
-    youngTraits();
+    if (!ok) {
+      LittleFS.remove("/world.bak");
+      LittleFS.rename(path, "/world.bak");
+      Serial.println("migration failed; old save kept as /world.bak");
+      return false;
+    }
+    if (hdr[1] == 10) youngTraits();
     W.version = WORLD_VERSION;
     return true;
   }

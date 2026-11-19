@@ -145,7 +145,7 @@ works, when you want to know.
   | Boatbuilding | farming | — | Dock (boats catch more) |
   | Theology | lore | Writing | Temple + **Priest** |
   | Currency | crafts | Writing | Market, richer caravans |
-  | Smithing | crafts | Masonry | Workshop + **Smith** |
+  | Smithing | crafts | Masonry | Workshop + **Smith**, Mine (iron or gold) |
   | Medicine | lore | Herbalism + Writing | Hospital + **Surgeon** (pulls the gravely ill through, more births) |
   | Road building | crafts | Masonry | Paved roads |
   | Astronomy | lore | Theology + Writing | Faster research, crops weather droughts |
@@ -250,6 +250,20 @@ works, when you want to know.
   back, twice as fast as in the wilds. When the stores need wood, foresters thin the old growth without felling it.
 - **The wilds come back**: old woods seed the open land beside them, and burnt wild land reseeds as saplings.
   A woodlot is still kindling: a town fire can become a wildfire.
+
+## Mines
+
+- **Mines** (Smithing): a town with mountains within reach digs a mine into a foothill at the mountain face (a
+  Town or City may work two). Most hold **iron**; one in five **strikes gold**. Up to three miners work a shaft.
+- **Iron** goes to the stores. A workshop's tools (more wood and stone per load, faster repairs) need iron on
+  hand, and smiths wear a little away mending them. Soldiers and guards fight harder in iron blades and mail, and
+  their kit needs a little iron every few days. Miners only dig iron while the town wants it; towns without a
+  mine buy it from those with one. Outlaws who raid a town carry off iron for their own blades.
+- **Gold** goes straight into the treasury (and a coin into the miner's purse). A gold seam runs out in well
+  under a year; an iron seam lasts years. A worked-out mine is abandoned and the town looks for a new seam.
+- **Cave-ins**: now and then the roof comes down, hurting or killing a miner and damaging the mine. Reckless
+  miners and a mine in poor repair make it likelier; Engineering halves it.
+- Traders now won't haul goods to a town whose stores are already overflowing with them.
 
 ## Hard times
 

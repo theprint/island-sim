@@ -623,7 +623,8 @@ static void drawTribeDetail(Canvas& c) {
   snprintf(b, sizeof(b), "%d%%", T.devotion);
   cvText(c, x + 72, y, b, C_DIM);
   y += 11;
-  snprintf(b, sizeof(b), "Food %d Wood %d Stone %d Pelts %d Happy %d%%", T.food, T.wood, T.stone, T.pelts, T.happiness);
+  // (happiness is on the heart in the header)
+  snprintf(b, sizeof(b), "Food %d Wood %d Stone %d Pelts %d Iron %d", T.food, T.wood, T.stone, T.pelts, T.iron);
   cvText(c, 14, y, b, C_DIM);
   y += 10;
   if (!T.outlaw) {  // the larder and the diet

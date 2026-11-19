@@ -268,6 +268,11 @@ static void printStats() {
     }
     Serial.printf("    traits rogues %d principled %d forming %d   forest: foresters %d woodlot %d\n", rogues, upright, young,
                   jobs[J_FORESTER], woodlotOf(k));
+    int mines = 0, goldMines = 0, vein = 0;
+    for (int i = 0; i < MAX_BUILDINGS; i++)
+      if (W.b[i].type == B_MINE && W.b[i].tribe == k && W.b[i].progress >= 100) { mines++; goldMines += W.b[i].pad; vein += W.b[i].age; }
+    Serial.printf("    mines %d (gold %d) vein %d  iron %d gold %u  miners %d smiths %d\n", mines, goldMines, vein, T.iron, T.gold,
+                  jobs[J_MINER], jobs[J_SMITH]);
     Serial.printf("    larder grain %d veg %d fruit %d barley %d hops %d flour %d ale %d wine %d  diet %d/5 [%u %u %u %u %u]  "
                   "Mi%d Ba%d Br%d In%d\n",
                   T.grain, T.veg, T.fruit, T.barley, T.hops, T.flour, T.ale, T.wine, T.variety, T.eaten[0], T.eaten[1],
