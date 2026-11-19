@@ -1783,15 +1783,30 @@ static void wolfAttack(Animal& a, int vi) {
   char nm[12]; villagerName(v, nm);
   bool child = v.ageDays < ADULT_DAYS;
   bool tough = v.job == J_SOLDIER || v.job == J_HUNTER || hasPers(v, PT_BRAVE) || hasPers(v, PT_STRONG);
+  bool armed = v.job == J_SOLDIER || v.job == J_HUNTER || v.job == J_GUARD || v.job == J_BANDIT;
+  bool frail = child || (v.ageDays >= ELDER_DAYS && !armed);  // children and old folk with nothing to fight with
+  bool starving = a.home >= 5;  // a starving wolf can't be scared off: it must be killed
   T.threat = 0;
   if (tileOnScreen(v.x, v.y)) fxTile(FX_DUST, v.x, v.y);
   // grown folk fight back with axe, hoe or stick; the tough and the well-armed often win outright
   int fight = child ? 0 : (tough ? 550 : 250) + (hasTech(T, TC_WEAPONRY) ? 100 : 0) + (v.health >= 80 ? 50 : -100);
+  if (frail && !child) fight /= 3;  // an old man with a stick
   if (chance(fight)) {
     if (tough && chance(500)) {
       a.alive = 0;
       T.pelts++;
       chronicle(v.tribe, v.x, v.y, "%s of %s slew a wolf", nm, T.name);
+    } else if (starving) {  // beaten back, but too hungry to give up: it keeps coming
+      int hurt = 10 + rndi(20);
+      if (v.health <= hurt) {
+        chronicle(v.tribe, v.x, v.y, "A starving wolf killed %s of %s", nm, T.name);
+        killVillager(vi, "wolves");
+        a.home = 0; a.timer = 200;
+        return;
+      }
+      v.health -= hurt;
+      if (tileOnScreen(v.x, v.y)) chronicle(v.tribe, v.x, v.y, "%s holds off a starving wolf", nm);
+      a.timer = 8;
     } else {  // driven off with a bloody nose: it backs away and goes back to hunting game for a while
       if (tileOnScreen(v.x, v.y)) chronicle(v.tribe, v.x, v.y, "%s of %s fought off a wolf", nm, T.name);
       animalStep(a, a.x - v.x, a.y - v.y);
@@ -1813,7 +1828,12 @@ static void wolfAttack(Animal& a, int vi) {
   releaseTarget(v);
   v.state = S_WANDER; v.task = 95; v.timer = 80; v.pathLen = v.pathPos = 0; v.tx = v.x; v.ty = v.y;
   v.carryAmt = 0;
-  // it slinks off and won't come back for the wounded straight away
+  // a starving wolf doesn't let go, and one that has a child or an old body down usually doesn't either
+  if (starving || (frail && chance(750))) {
+    a.timer = 8;  // it comes again in a moment (unless help arrives: two people or anyone armed scare it off)
+    return;
+  }
+  // otherwise it slinks off and won't come back for the wounded straight away
   animalStep(a, a.x - v.x, a.y - v.y);
   a.timer = 255;
   a.home = imin(a.home, 1);
@@ -1957,6 +1977,8 @@ static void updateAnimal(Animal& a) {
   if (a.timer && a.timer < 254) { a.timer--; return; }
   if (a.type == A_WOLF) { updateWolf(a, (int)(&a - W.a)); return; }
   if (a.type == A_BEAR) {
+    // bears sleep the winter away in their dens, and wake hungry
+    if (curSeason() == WINTER) { a.timer = 200; return; }
     // a bear keeps to the rocks near its cave and swipes at anyone who wanders too close
     int close = -1, crowd = 0;
     for (int i = 0; i < MAX_VILLAGERS; i++) {
@@ -1966,7 +1988,9 @@ static void updateAnimal(Animal& a) {
       if (d <= 2) crowd++;
       if (d <= 1) close = i;
     }
-    if (close >= 0 && crowd < 2 && chance(100)) { bearAttack(a, close); return; }  // it leaves groups alone
+    // it leaves groups alone; fresh out of the den in early spring it is hungry and short-tempered
+    bool hungry = curSeason() == SPRING && dayOfSeason() < DAYS_PER_SEASON / 2;
+    if (close >= 0 && crowd < 2 && chance(hungry ? 200 : 100)) { bearAttack(a, close); return; }
     for (int tries = 0; tries < 4; tries++) {
       int dx = rndi(3) - 1, dy = rndi(3) - 1, nx = a.x + dx, ny = a.y + dy;
       bool rocky = false;
@@ -4208,14 +4232,24 @@ static void bearAttack(Animal& a, int vi) {
   Tribe& T = W.t[v.tribe];
   char nm[12]; villagerName(v, nm);
   bool tough = v.job == J_SOLDIER || v.job == J_HUNTER || v.job == J_BANDIT || hasPers(v, PT_STRONG) || hasPers(v, PT_BRAVE);
+  bool armed = v.job == J_SOLDIER || v.job == J_HUNTER || v.job == J_GUARD || v.job == J_BANDIT;
+  bool grown = v.ageDays >= ADULT_DAYS;
   if (tileOnScreen(v.x, v.y)) fxTile(FX_DUST, v.x, v.y);
-  if (tough && v.ageDays >= ADULT_DAYS && chance(300)) {
+  // a bear is as strong as four wolves: one person alone almost never kills it, and only the tough can drive it off
+  if (grown && tough && armed && chance(hasTech(T, TC_WEAPONRY) ? 150 : 100)) {
     a.alive = 0;
     T.food = imin(30000, T.food + 10); T.pelts += 2;
     chronicle(v.tribe, v.x, v.y, "%s killed a bear", nm);
     return;
   }
-  int dmg = 35 + rndi(50);
+  if (grown && tough && chance(250)) {  // stood their ground, bloodied: the bear lumbers off
+    v.health = v.health > 15 ? v.health - 15 : 1;
+    chronicle(v.tribe, v.x, v.y, "%s drove off a bear", nm);
+    animalStep(a, a.x - v.x, a.y - v.y);
+    a.timer = 255;
+    return;
+  }
+  int dmg = 40 + rndi(60) + (grown ? 0 : 20);
   a.timer = 150;
   if (v.health <= dmg) { chronicle(v.tribe, v.x, v.y, "A bear killed %s of %s", nm, T.name); killVillager(vi, "a bear"); return; }
   v.health -= dmg;
@@ -4455,7 +4489,7 @@ static void outlawDaily(int k) {
   } else T.happiness = (uint8_t)imin(100, T.happiness + 3);
   // sleeping rough: caves have bears, forests have wolves
   if (caveCamp(k)) {
-    for (int i = 0; i < MAX_ANIMALS; i++) {
+    for (int i = 0; i < MAX_ANIMALS && curSeason() != WINTER; i++) {  // (bears sleep through the winter)
       Animal& a = W.a[i];
       if (!a.alive || a.type != A_BEAR || cheb(a.x, a.y, T.cx, T.cy) > 6 || !chance(150)) continue;
       for (int n = 0; n < 40; n++) {
@@ -5136,6 +5170,9 @@ static void dailyUpdate() {
       }
     W.bitter = chance(stormYear() ? 400 : 250);
     if (W.bitter) chronicle(-1, MAP_W / 2, MAP_H / 2, "A bitter winter grips the island");
+    int peaks = 0;
+    for (int i = 0; i < MAP_N && !peaks; i++) peaks = (W.tiles[i].t & TF_MASK) == T_MOUNTAIN;
+    if (peaks) chronicle(-1, MAP_W / 2, MAP_H / 2, "Snow closes the mountain passes");
   }
   if (season != WINTER) W.bitter = 0;
   if (seasonStart && season == SPRING) {
@@ -5367,9 +5404,12 @@ void printProfile() {
 }
 #define PROF(slot, stmt) do { uint32_t _t = micros(); stmt; prof[slot] += micros() - _t; } while (0)
 
+bool g_snowbound = false;
+
 void simTick() {
   W.tick++;
   prof[7]++;
+  g_snowbound = curSeason() == WINTER;
   if (dayTick() == 0) PROF(0, dailyUpdate());
   PROF(1, scanTiles());
   PROF(2, for (int i = 0; i < MAX_VILLAGERS; i++) updateVillager(i));

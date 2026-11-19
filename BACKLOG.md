@@ -13,9 +13,7 @@ Ideas to consider later. Not prioritized.
 - **Entertainment buildings**: theatre, dance hall, brothel, fighting pit, etc.
 
 ## Nature
-- **Winter passes**: mountains become impassable in winter.
-- **Bears** live in mountains and foothills, are rarer, and are as strong as 4 wolves.
-- Both prefer to attack small groups and lone travellers, and avoid outlaw gangs, armies and large caravans.
+- Wolves and bears prefer to attack small groups and lone travellers, and avoid outlaw gangs, armies and large caravans.
   (Today wolves already flee groups and armed people, and bears leave groups alone.)
 
 ## From earlier discussions

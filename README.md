@@ -282,8 +282,10 @@ filling up.
   a few days stalks lone travellers out in the wilds (more boldly at night); only a starving wolf ventures onto a
   tribe's own land. Grown-ups fight back: many drive the wolf off, and the tough ones (soldiers, hunters, the brave
   and strong) often kill it, more so with Weaponry. Otherwise it mauls them, and sometimes kills, especially
-  children. A wolf that's been driven off, or has mauled someone, backs away and goes back to hunting game for a
-  day. Groups of people or anyone armed scare wolves off. Hunters go after wolves that come near (and hunt more
+  children. A wolf that's been driven off, or has mauled someone, usually backs away and goes back to hunting game
+  for a day, but not always: a **starving** wolf (five days without a meal) can't be scared off, only killed, and
+  never lets go; a wolf with a child or an unarmed old person down usually keeps at it. Old folk fight back
+  weakly. Help arriving saves them: two people together, or anyone armed, scare wolves off. Hunters go after wolves that come near (and hunt more
   when wolves are about); a wolf fights back. Wolves that find nothing to eat for over a week die off. The
   island's flocks are capped at 40 sheep so the wild game and wolves keep their place.
   Wolves keep to the woods and their edges (within two tiles of standing trees) and only cross open, cleared land
@@ -294,8 +296,13 @@ filling up.
   and hospitals, and infant deaths. Big towns also breed **crime**: thieves raid the stores (and furs) more often,
   sly and reckless folk turn to theft, fights break out more, and arson appears. Soldiers on watch and Feudal law
   keep crime down, and temples help a little. Both lower happiness.
-- **Bears** den in the caves under the mountains. They keep to the rocks and maul anyone who comes too close
-  alone, but leave groups alone. Hunters leave them be.
+- **Bears** den in the caves under the mountains and keep to the peaks and foothills: rare (two at most), and as
+  strong as four wolves. One swipe can kill. They maul anyone who comes too close alone, but leave groups alone,
+  and hunters leave them be. Alone, only an armed fighter has a real chance of killing one, and a tough one may
+  drive it off bloodied. Bears sleep through the winter and come out of their dens hungry and short-tempered in
+  early spring. Outlaws camped in a cave live next door to one.
+- **Winter passes**: in winter, snow closes the mountains. No one can cross them until spring, so a town behind
+  the peaks is cut off from trade, raids and help, and travellers caught out have to go around.
 
 ## Law and outlaws
 

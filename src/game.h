@@ -279,10 +279,11 @@ inline void setTerr(int x, int y, uint8_t t) { Tile& q = tileAt(x, y); q.t = (q.
 inline uint8_t owner(int x, int y) { return W.tiles[y * MAP_W + x].meta & 7; }
 inline uint8_t wear(int x, int y) { return W.tiles[y * MAP_W + x].meta >> 3; }
 inline bool isWater(uint8_t t) { return t == T_DEEP || t == T_WATER; }
+extern bool g_snowbound;  // winter: snow closes the mountain passes (refreshed every tick)
 inline bool passable(int x, int y) {
   if (!inMap(x, y)) return false;
   uint8_t t = terr(x, y);
-  return !(t == T_DEEP || t == T_WATER || t == T_FIRE);
+  return !(t == T_DEEP || t == T_WATER || t == T_FIRE || (t == T_MOUNTAIN && g_snowbound));
 }
 inline bool isNight() { float f = dayFrac(); return f < 0.20f || f >= 0.86f; }
 inline int ageYears(const Villager& v) { return v.ageDays / DAYS_PER_YEAR; }
