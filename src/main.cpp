@@ -28,24 +28,40 @@ static int calX0 = 200, calX1 = 3700, calY0 = 240, calY1 = 3800;
 static bool calSwap = false;
 static bool rawTouchLog = false;
 
-// XPT2046 on its own SPI bus (VSPI). NOTE: GPIO25 (clock) is also DAC1, which audio.cpp must keep disabled.
-static SPIClass tsSPI(VSPI);
+// XPT2046 driven in software (bit-banged SPI mode 0, about 400 kHz) on its own pins, so the hardware VSPI bus is
+// free for the SD card. NOTE: GPIO25 (clock) is also DAC1, which audio.cpp must keep disabled.
+static void tsPins() {
+  pinMode(T_CLK, OUTPUT); digitalWrite(T_CLK, LOW);
+  pinMode(T_MOSI, OUTPUT); digitalWrite(T_MOSI, LOW);
+  pinMode(T_MISO, INPUT);
+}
+static uint8_t tsByte(uint8_t out) {
+  uint8_t in = 0;
+  for (int i = 7; i >= 0; i--) {
+    digitalWrite(T_MOSI, (out >> i) & 1);
+    delayMicroseconds(1);
+    digitalWrite(T_CLK, HIGH);
+    delayMicroseconds(1);
+    in = (uint8_t)((in << 1) | digitalRead(T_MISO));
+    digitalWrite(T_CLK, LOW);
+  }
+  return in;
+}
+static uint16_t tsWord(uint16_t out) { uint16_t hi = tsByte(out >> 8); return (uint16_t)((hi << 8) | tsByte(out & 0xFF)); }
 
 static bool readTouchRaw(int& x, int& y) {
   bool irq = digitalRead(T_IRQ) == LOW;  // low while pressed
-  tsSPI.beginTransaction(SPISettings(2000000, MSBFIRST, SPI_MODE0));
   digitalWrite(T_CS, LOW);
-  tsSPI.transfer(0xB1);
-  int z1 = tsSPI.transfer16(0xC1) >> 3;
-  int z2 = tsSPI.transfer16(0xD1) >> 3;
+  tsByte(0xB1);
+  int z1 = tsWord(0xC1) >> 3;
+  int z2 = tsWord(0xD1) >> 3;
   int z = z1 + 4095 - z2;
   int xs = 0, ys = 0;
-  tsSPI.transfer16(0xD1);  // first X sample is noisy, discard
-  for (int k = 0; k < 3; k++) { xs += tsSPI.transfer16(0x91) >> 3; ys += tsSPI.transfer16(0xD1) >> 3; }
-  tsSPI.transfer16(0x90);
-  tsSPI.transfer16(0);     // power down, PENIRQ enabled
+  tsWord(0xD1);  // first X sample is noisy, discard
+  for (int k = 0; k < 3; k++) { xs += tsWord(0x91) >> 3; ys += tsWord(0xD1) >> 3; }
+  tsWord(0x90);
+  tsWord(0);     // power down, PENIRQ enabled
   digitalWrite(T_CS, HIGH);
-  tsSPI.endTransaction();
   x = xs / 3; y = ys / 3;
   static uint32_t lastLog = 0;
   if (rawTouchLog && millis() - lastLog > 150) {
@@ -350,6 +366,7 @@ static void handleSerial() {
         a = atoi(line + 1); if (a <= 0) a = 48;
         if (!saveWorld()) { Serial.println("save failed, aborting"); break; }
         Serial.printf("BALANCE TEST %d days (world restored afterwards)\n", a);
+        g_sdQuiet = true;  // none of this goes in the island's archive
         for (int dd = 0; dd < a; dd += DAYS_PER_SEASON) {
           simFastForwardDays(imin(DAYS_PER_SEASON, a - dd));
           printStats();
@@ -359,8 +376,9 @@ static void handleSerial() {
           const Chron& e = W.chron[(W.chronHead + CHRON_N - g0 + i) % CHRON_N];
           Serial.printf("  day %u: %s\n", e.day, e.text);
         }
-        if (loadWorld()) { tribeCounts(); uiInit(); Serial.println("BALANCE DONE, world restored"); }
+        if (loadWorld()) { tribeCounts(); cityMetricsAll(); uiInit(); Serial.println("BALANCE DONE, world restored"); }
         else Serial.println("BALANCE DONE, restore FAILED");
+        g_sdQuiet = false;
         break;
       }
       case 'w': saveWorld(); break;
@@ -378,9 +396,25 @@ static void handleSerial() {
       }
       case 'P': { extern void printProfile(); printProfile(); break; }
       case 'L':  // reload the last save (undo a fast-forward)
-        if (loadWorld()) { tribeCounts(); uiInit(); Serial.println("world reloaded"); }
+        if (loadWorld()) { tribeCounts(); cityMetricsAll(); uiInit(); Serial.println("world reloaded"); sdNote("reloaded the last save"); }
         else Serial.println("reload failed");
         break;
+      case 'R':  // R: list the yearly backups on the SD card; R<year>: restore one (the island as it is goes to undo.bin)
+        if (!line[1]) { extern void sdBackupList(); sdBackupList(); break; }
+        {
+          extern bool sdRestore(int year);
+          a = atoi(line + 1);
+          if (sdRestore(a) && loadWorld()) {
+            tribeCounts(); cityMetricsAll(); uiInit();
+            char msg[48];
+            if (a > 0) snprintf(msg, sizeof(msg), "restored the backup of year %d", a);
+            else snprintf(msg, sizeof(msg), "undid the last restore");
+            sdNote(msg);
+            Serial.printf("restored: year %d, %d villagers\n", curYear(), countAlive());
+          }
+        }
+        break;
+      case 'G': { extern void sdShowLog(); sdShowLog(); break; }
       case 't': if (sscanf(line + 1, "%d %d", &a, &b) == 2) { uiTouch(true, a, b); uiTouch(false, a, b); } break;
       case 'l':
         if (sscanf(line + 1, "%d %d", &a, &b) == 2) {
@@ -407,6 +441,11 @@ static void handleSerial() {
         Serial.printf("display inversion %s\n", W.set.pad[1] ? "off" : "on");
         break;
       case 'u': { extern void uiDebug(); uiDebug(); break; }
+      case 'D': { extern void sdStatus(); sdStatus(); break; }
+      case 'F':  // F FORMAT: format the SD card FAT32 (erases it)
+        if (!strcmp(line, "F FORMAT")) { extern void sdFormat(); sdFormat(); }
+        else Serial.println("to erase and format the SD card FAT32, send: F FORMAT");
+        break;
       case 'v':  // volume: v0 off .. v4 high
         W.set.sound = iclamp(atoi(line + 1), 0, 4);
         audioSetVolume(W.set.sound);
@@ -435,6 +474,8 @@ static void handleSerial() {
       case 'h': case '?':
         Serial.println("cmds: s stats | p screenshot | f<days> fast-forward | n new island | w save | t x y tap | l x y longpress | "
                        "d x0 y0 x1 y1 drag | g chronicle | r raw touch | x<n> speed | c minx maxx miny maxy");
+        Serial.println("SD: D card status | G end of the chronicle file | R list backups | R<year> restore one | "
+                       "R0 undo a restore | F FORMAT erase the card (FAT32)");
         break;
     }
   }
@@ -462,7 +503,7 @@ void setup() {
 
   pinMode(T_CS, OUTPUT); digitalWrite(T_CS, HIGH);
   pinMode(T_IRQ, INPUT);
-  tsSPI.begin(T_CLK, T_MISO, T_MOSI, T_CS);
+  tsPins();
   {
     // calibrate on first boot, or when a finger is held on the screen during boot
     bool haveCal = loadCalibration();
@@ -483,6 +524,7 @@ void setup() {
   tft.initDMA();
   renderInit();
   persistInit();
+  { extern void sdInit(); sdInit(); }
   if (loadWorld()) {
     ensureTraits();  // older saves had no personalities
     tribeCounts();
@@ -528,8 +570,7 @@ void loop() {
   if (!audioStarted && now > 2500) {
     audioStarted = true;
     audioInit();
-    tsSPI.end();  // re-route GPIO25 back to the touch SPI clock after the DAC setup
-    tsSPI.begin(T_CLK, T_MISO, T_MOSI, T_CS);
+    tsPins();  // take GPIO25 back as the touch clock after the DAC setup
     audioSetVolume(W.set.sound);
     if (brownoutNotice) uiToast("Power dipped: sound off. Use a stronger USB port", 12000);
   }
@@ -580,6 +621,7 @@ void loop() {
     Serial.printf("fps %.1f  heap %u\n", fpsN * 1000.0f / (now - fpsT), (unsigned)ESP.getFreeHeap());
     fpsT = now; fpsN = 0;
   }
+  sdTick(now);
   if (now - lastSave > 5UL * 60 * 1000 || g_saveRequested) {
     g_saveRequested = false;
     lastSave = now;

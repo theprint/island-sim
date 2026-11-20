@@ -29,26 +29,33 @@ static const int8_t DX[8] = {1, 0, -1, 0, 1, -1, -1, 1};
 static const int8_t DY[8] = {0, 1, 0, -1, 1, 1, -1, -1};
 
 // =====================================================================================  chronicle
+static bool s_milestone = false;
 void chronicle(int tribe, int x, int y, const char* fmt, ...) {
+  char full[160];  // the screen keeps 42 letters; the SD card keeps it all
+  va_list ap; va_start(ap, fmt);
+  vsnprintf(full, sizeof(full), fmt, ap);
+  va_end(ap);
   Chron& c = W.chron[W.chronHead];
   c.day = (uint16_t)curDay();
   c.tribe = tribe < 0 ? 255 : tribe;
   c.x = x; c.y = y;
-  va_list ap; va_start(ap, fmt);
-  vsnprintf(c.text, sizeof(c.text), fmt, ap);
-  va_end(ap);
+  strncpy(c.text, full, sizeof(c.text) - 1);
+  c.text[sizeof(c.text) - 1] = 0;
   W.chronHead = (W.chronHead + 1) % CHRON_N;
   if (W.chronCount < CHRON_N) W.chronCount++;
-  Serial.printf("[Y%d %s %d] %s\n", curYear(), seasonName(curSeason()), dayOfSeason(), c.text);
+  Serial.printf("[Y%d %s %d] %s\n", curYear(), seasonName(curSeason()), dayOfSeason(), full);
+  sdLog(tribe, full, s_milestone);
   uiOnChronicle();
 }
 // the turning points of the island's story: kept for the History screen long after the chronicle has moved on
 void milestone(int tribe, int x, int y, const char* fmt, ...) {
-  char text[sizeof(((Chron*)0)->text)];
+  char text[160];
   va_list ap; va_start(ap, fmt);
   vsnprintf(text, sizeof(text), fmt, ap);
   va_end(ap);
+  s_milestone = true;
   chronicle(tribe, x, y, "%s", text);
+  s_milestone = false;
   W.mile[W.mileHead] = W.chron[(W.chronHead + CHRON_N - 1) % CHRON_N];
   W.mileHead = (W.mileHead + 1) % MILE_N;
   if (W.mileCount < MILE_N) W.mileCount++;
@@ -79,6 +86,7 @@ static void histSample() {
   W.histSeason = (uint16_t)(curDay() / DAYS_PER_SEASON);
   W.histHead = (W.histHead + 1) % HIST_N;
   if (W.histCount < HIST_N) W.histCount++;
+  sdHistory();
 }
 
 // =====================================================================================  pathfinding

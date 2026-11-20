@@ -16,7 +16,8 @@ Ideas to consider later. Not prioritized.
 
 ## From earlier discussions
 - Dynasties, more: feuds between houses, regents for child heirs, claims on a liege's throne
-- The full chronicle on the SD card (the History screen keeps 40 years of population and 40 milestones)
+- On-screen access to the SD archive: scroll the History screen back past 40 years, read the full chronicle, pick
+  a backup to restore from the menu (today all of that is on the card, and restore is a serial command)
 - Faith depth (orders, cults, heresy) or learning (universities)
 - Peasant revolts and royal decrees
 - A desktop (Windows) build

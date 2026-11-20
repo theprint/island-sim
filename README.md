@@ -539,6 +539,24 @@ No SD card is needed. Time does not pass while the board is unpowered. Saves fro
 are migrated automatically; the save is v16 (about 80 KB). If a save can't be read, it is kept as `/world.bak`
 rather than overwritten.
 
+### The SD card archive (optional)
+
+With a microSD card in the CYD's slot (FAT32; any size), each island gets a folder on the card,
+`/miniworld/island-<seed>/`:
+
+- `chronicle.txt`: **every** chronicle entry, in full: the screen keeps only the last 40, cut to 42 letters.
+  One line each: date, town, entry; milestones are marked `*`. An island that already had a past starts its file
+  with what the device still remembered.
+- `history.csv`: each town's population, once a season, for the island's whole life (the History screen keeps 40
+  years).
+- `saves/Y0092.bin`: a copy of the whole world at the start of each in-game year (about 80 KB each, so a card holds
+  hundreds of thousands). `R` over serial lists them, `R<year>` restores one (and `R0` undoes that). Balance tests
+  (`b`) leave no trace in the archive.
+
+The chronicle is written every few seconds, so a power cut loses at most the last few entries. Without a card,
+nothing changes. A 64 GB card comes formatted exFAT, which the ESP32 can't read: send `F FORMAT` over serial to
+erase it and format it FAT32 (a few seconds), or format it FAT32 on a PC.
+
 ## Build & flash
 
 ```bash
@@ -552,7 +570,9 @@ deaths by cause since boot) · `P` profile (time spent per part of the sim since
 `L` reload last save · `a<n>` play sound n · `v<0-4>` volume · `u` UI state · `x<n>` speed · `w` save · `n` new island ·
 `t x y` tap · `l x y` long-press · `d x0 y0 x1 y1` drag · `p` screenshot · `r` raw touch log ·
 `c` show touch calibration · `k` recalibrate touch · `i` toggle display inversion · `o` look at a boat at sea (or a
-dock) · `o1` look at a mine.
+dock) · `o1` look at a mine · `D` SD card status · `G` the end of the island's chronicle file on the card ·
+`R` list the yearly backups · `R<year>` restore one · `R0` undo a restore · `F FORMAT` erase and format the SD card
+(FAT32).
 
 `tools/cyd.py COM3 shot out.png` grabs a PNG screenshot over USB. `tools/preview_island.py out.png <seeds>`
 previews island generation on the PC.
@@ -562,7 +582,9 @@ previews island generation on the PC.
   screen stays white or shows wrong colours, change `-DILI9341_2_DRIVER=1` to `-DST7789_DRIVER=1` and add
   `-DTFT_INVERSION_ON=1`.
 - Display colours: this unit needs display inversion (on by default). Console command `i` toggles it.
-- Touch: XPT2046 on pins 25/39/32/33/36, read over hardware SPI. GPIO25 is also DAC channel 1, so the audio
+- SD card: the slot is on the VSPI pins (SCK 18, MISO 19, MOSI 23, CS 5), so the SD card gets the VSPI bus.
+- Touch: XPT2046 on pins 25/39/32/33/36, read in software (bit-banged SPI), since the SD card has the second
+  hardware SPI bus and the display the first. GPIO25 is also DAC channel 1, so the audio
   driver keeps that channel disabled (it returned only zeros otherwise). On first boot an on-screen calibration asks you to press four crosses, and the result is stored in NVS.
   **To recalibrate, hold a finger on the screen while the board boots**, or send `k` over serial.
   `r` logs raw touch values and `c` prints the current calibration.
@@ -576,4 +598,5 @@ previews island generation on the PC.
 | `src/render.cpp` | Palette-indexed pixel art, day/night and seasonal palettes, 40-line band renderer with DMA double buffering, particles, weather |
 | `src/ui.cpp` | Touch gestures, camera, panels, screens, auto tour |
 | `src/audio.cpp` | 8-voice synth through I2S → built-in DAC |
-| `src/persist.cpp` | LittleFS save/load |
+| `src/persist.cpp` | LittleFS save/load and the migrations from older saves |
+| `src/sdcard.cpp` | The SD card archive: full chronicle, history, yearly backups and restore; formatting |

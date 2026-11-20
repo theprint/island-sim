@@ -410,6 +410,13 @@ void sfx(int id);
 void audioSetRain(bool on);
 void audioSetVolume(int level);   // 0 off, 1 low, 2 med, 3 high
 
+// ---------------------------------------------------------------- the SD card archive (sdcard.cpp; all optional)
+void sdLog(int tribe, const char* text, bool milestone);  // every chronicle entry, in full
+void sdHistory();                                         // a season's population sample
+void sdNote(const char* text);                            // a line about the archive itself
+void sdTick(uint32_t nowMs);                              // main loop: flush the log, back up each new year
+extern bool g_sdQuiet;                                    // balance tests don't go in the island's archive
+
 // ---------------------------------------------------------------- persistence
 bool saveWorld();
 bool loadWorld();
