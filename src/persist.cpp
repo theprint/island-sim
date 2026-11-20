@@ -1,4 +1,4 @@
-﻿// World persistence on the internal flash (LittleFS). The SD card is not needed.
+// World persistence on the internal flash (LittleFS). The SD card is not needed (each save is copied there when one is in).
 #include <Arduino.h>
 #include <LittleFS.h>
 #include "game.h"
@@ -25,6 +25,7 @@ bool saveWorld() {
   LittleFS.remove("/world.bin");
   bool ok = LittleFS.rename("/world.tmp", "/world.bin");
   Serial.printf("saved world (%u bytes, %lu ms)\n", (unsigned)sizeof(W), (unsigned long)(millis() - t0));
+  if (ok) sdMirror();  // and a copy on the SD card, if there is one
   return ok;
 }
 

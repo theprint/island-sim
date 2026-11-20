@@ -552,6 +552,10 @@ With a microSD card in the CYD's slot (FAT32; any size), each island gets a fold
 - `saves/Y0092.bin`: a copy of the whole world at the start of each in-game year (about 80 KB each, so a card holds
   hundreds of thousands). `R` over serial lists them, `R<year>` restores one (and `R0` undoes that). Balance tests
   (`b`) leave no trace in the archive.
+- `saves/latest.bin`: a copy of every save (each autosave, every 5 minutes), and `/miniworld/last.txt` names the
+  island the device ran last. If the chip boots without a save (another program was flashed in between and wiped
+  it, or the flash was erased), MiniWorld puts that copy back and carries on from it, losing at most 5 minutes.
+  Only a program that formats or rewrites the SD card itself can break this.
 
 The chronicle is written every few seconds, so a power cut loses at most the last few entries. Without a card,
 nothing changes. A 64 GB card comes formatted exFAT, which the ESP32 can't read: send `F FORMAT` over serial to
@@ -599,4 +603,4 @@ previews island generation on the PC.
 | `src/ui.cpp` | Touch gestures, camera, panels, screens, auto tour |
 | `src/audio.cpp` | 8-voice synth through I2S → built-in DAC |
 | `src/persist.cpp` | LittleFS save/load and the migrations from older saves |
-| `src/sdcard.cpp` | The SD card archive: full chronicle, history, yearly backups and restore; formatting |
+| `src/sdcard.cpp` | The SD card archive: full chronicle, history, yearly backups, a copy of every save and restore (also at boot when the chip has lost its save); formatting |

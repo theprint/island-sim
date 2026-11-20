@@ -411,6 +411,7 @@ static void handleSerial() {
             else snprintf(msg, sizeof(msg), "undid the last restore");
             sdNote(msg);
             Serial.printf("restored: year %d, %d villagers\n", curYear(), countAlive());
+            sdMirror();  // the card's copy of the latest save follows the restore
           }
         }
         break;
@@ -525,11 +526,17 @@ void setup() {
   renderInit();
   persistInit();
   { extern void sdInit(); sdInit(); }
-  if (loadWorld()) {
+  bool loaded = loadWorld(), fromSd = false;
+  if (!loaded && sdReady()) {  // the chip lost its save (another program was flashed): the card has a copy
+    splash("bringing the island back from the SD card...");
+    loaded = fromSd = sdRecover() && loadWorld();
+  }
+  if (loaded) {
     ensureTraits();  // older saves had no personalities
     tribeCounts();
     cityMetricsAll();
-    Serial.printf("Loaded island: year %d, %d villagers\n", curYear(), countAlive());
+    Serial.printf("Loaded island%s: year %d, %d villagers\n", fromSd ? " from the SD card" : "", curYear(), countAlive());
+    if (fromSd) sdNote("the chip had lost its save; brought the island back from the card");
     uiInit();
   } else {
     splash("shaping a new island...");

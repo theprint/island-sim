@@ -415,6 +415,9 @@ void sdLog(int tribe, const char* text, bool milestone);  // every chronicle ent
 void sdHistory();                                         // a season's population sample
 void sdNote(const char* text);                            // a line about the archive itself
 void sdTick(uint32_t nowMs);                              // main loop: flush the log, back up each new year
+void sdMirror();   // after each save: a copy on the card (saves/latest.bin)
+bool sdRecover();  // boot without a save: put the last island's copy back on the chip
+bool sdReady();
 extern bool g_sdQuiet;                                    // balance tests don't go in the island's archive
 
 // ---------------------------------------------------------------- persistence

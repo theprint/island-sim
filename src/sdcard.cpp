@@ -4,6 +4,8 @@
 //   chronicle.txt   every chronicle entry, in full (the screen keeps the last 40, cut to 42 letters); * = milestone
 //   history.csv     each town's population, once a season
 //   saves/Y0092.bin a copy of the world at each new year (restore with the serial command R<year>)
+//   saves/latest.bin a copy of every save (each autosave): if the chip loses its save, the island comes back from it
+// and /miniworld/last.txt names the island the device ran last.
 #include <Arduino.h>
 #include <SPI.h>
 #include <SD.h>
@@ -137,18 +139,11 @@ void sdBackupList() {
   Serial.printf("  (%d)  restore one with R<year>, e.g. R%d\n", n, curYear());
 }
 
-// put a backup in place of the island's save on the internal flash, then load it (the island as it is now is kept
-// on the card as saves/undo.bin)
-bool sdRestore(int year) {
-  if (!sdOk) { sdStatus(); return false; }
-  char p[80];
-  if (year > 0) snprintf(p, sizeof(p), "/miniworld/island-%08lX/saves/Y%04d.bin", (unsigned long)W.seed, year);
-  else snprintf(p, sizeof(p), "/miniworld/island-%08lX/saves/undo.bin", (unsigned long)W.seed);  // R0: undo a restore
+// copy a save from the card over the island's save on the internal flash (loading it is up to the caller)
+static bool copyToFlash(const char* p) {
   File src = SD.open(p, FILE_READ);
-  if (!src) { Serial.printf("SD: no %s\n", year > 0 ? "backup for that year" : "undo.bin"); return false; }
+  if (!src) return false;
   size_t srcSize = src.size();
-  flushLog();
-  if (year > 0) writeBackup("undo.bin");
   File dst = LittleFS.open("/world.tmp", "w");
   if (!dst) { src.close(); return false; }
   const size_t CH = 2048;
@@ -164,8 +159,86 @@ bool sdRestore(int year) {
   }
   LittleFS.remove("/world.bin");
   if (!LittleFS.rename("/world.tmp", "/world.bin")) return false;
-  Serial.printf("SD: restored %s (%u bytes); loading it\n", year > 0 ? "a yearly backup" : "undo.bin", (unsigned)total);
+  Serial.printf("SD: copied %s to the chip (%u bytes)\n", p, (unsigned)total);
   return true;
+}
+
+// put a backup in place of the island's save on the internal flash, then load it (the island as it is now is kept
+// on the card as saves/undo.bin)
+bool sdRestore(int year) {
+  if (!sdOk) { sdStatus(); return false; }
+  char p[80];
+  if (year > 0) snprintf(p, sizeof(p), "/miniworld/island-%08lX/saves/Y%04d.bin", (unsigned long)W.seed, year);
+  else snprintf(p, sizeof(p), "/miniworld/island-%08lX/saves/undo.bin", (unsigned long)W.seed);  // R0: undo a restore
+  if (!SD.exists(p)) { Serial.printf("SD: no %s\n", year > 0 ? "backup for that year" : "undo.bin"); return false; }
+  flushLog();
+  if (year > 0) writeBackup("undo.bin");
+  return copyToFlash(p);
+}
+
+// ---------------------------------------------------------------- a copy of every save, and coming back from it
+static void rememberIsland() {  // /miniworld/last.txt: the island this device ran last
+  static uint32_t noted = 0;
+  if (noted == W.seed + 1) return;
+  File f = SD.open("/miniworld/last.txt", FILE_WRITE);
+  if (!f) return;
+  f.printf("%08lX\n", (unsigned long)W.seed);
+  f.close();
+  noted = W.seed + 1;
+}
+
+// called after each save to the chip: the same world goes to saves/latest.bin (written aside, then swapped in, so a
+// power cut mid-write leaves the previous copy whole)
+void sdMirror() {
+  if (!sdOk || g_sdQuiet) return;
+  uint32_t t0 = millis();
+  char tmp[80], fin[80];
+  snprintf(tmp, sizeof(tmp), "/miniworld/island-%08lX/saves/latest.tmp", (unsigned long)W.seed);
+  snprintf(fin, sizeof(fin), "/miniworld/island-%08lX/saves/latest.bin", (unsigned long)W.seed);
+  bool ok = writeBackup("latest.tmp");
+  if (ok) { SD.remove(fin); ok = SD.rename(tmp, fin); }
+  if (ok) rememberIsland();
+  Serial.printf("SD: copied the save to the card (%s, %lu ms)\n", ok ? "ok" : "FAILED", (unsigned long)(millis() - t0));
+}
+
+// at boot, when the chip has no save (another program was flashed in between, or the flash was erased): put the last
+// island's newest save from the card on the chip. The caller loads it.
+bool sdRecover() {
+  if (!sdOk) return false;
+  char id[16] = {0};
+  File f = SD.open("/miniworld/last.txt", FILE_READ);
+  if (f) {
+    int n = f.readBytesUntil('\n', id, 8);
+    id[n > 0 ? n : 0] = 0;
+    f.close();
+  }
+  if (!id[0]) {  // an island archived before last.txt existed: only if it is the one island on the card
+    File d = SD.open("/miniworld");
+    if (!d) return false;
+    int count = 0;
+    for (File e = d.openNextFile(); e; e = d.openNextFile())
+      if (e.isDirectory() && !strncmp(e.name(), "island-", 7)) { if (!count) strlcpy(id, e.name() + 7, sizeof(id)); count++; }
+    d.close();
+    if (count != 1) { if (count) Serial.printf("SD: %d islands on the card and no last.txt; not guessing\n", count); return false; }
+  }
+  char p[80];
+  snprintf(p, sizeof(p), "/miniworld/island-%s/saves/latest.bin", id);
+  if (!SD.exists(p)) {  // no copy of the last save: the newest yearly backup
+    char dir[64];
+    snprintf(dir, sizeof(dir), "/miniworld/island-%s/saves", id);
+    File d = SD.open(dir);
+    if (!d) return false;
+    int best = 0;
+    for (File e = d.openNextFile(); e; e = d.openNextFile()) {
+      int y;
+      if (sscanf(e.name(), "Y%d.bin", &y) == 1 && y > best) best = y;
+    }
+    d.close();
+    if (!best) return false;
+    snprintf(p, sizeof(p), "/miniworld/island-%s/saves/Y%04d.bin", id, best);
+  }
+  Serial.printf("SD: the chip has no save; bringing back island %s from the card\n", id);
+  return copyToFlash(p);
 }
 
 // ---------------------------------------------------------------- the last part of the chronicle file (serial G)
