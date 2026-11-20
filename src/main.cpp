@@ -251,6 +251,11 @@ static void printStats() {
         stumps += W.tiles[i].res < 40;
       }
     Serial.printf("  forest %d tiles: %d mature, %d stumps\n", forest, mature, stumps);
+    Serial.print("  holy sites:");
+    for (int d = 0; d < DE_COUNT; d++)
+      if (W.ch.siteX[d] != 255)
+        Serial.printf(" %s(%d,%d)=%s", siteName(d), W.ch.siteX[d], W.ch.siteY[d], siteHolder(d) >= 0 ? W.t[siteHolder(d)].name : "-");
+    Serial.printf("  faith %d/%d\n", W.faith, faithMax());
     // houses: name, town founded in, living members, honor, reigns (* = holds a throne)
     Serial.print("  houses:");
     for (int h = 0; h < MAX_HOUSES; h++) {
@@ -326,6 +331,14 @@ static void printStats() {
       Serial.print("    bldg");
       for (int t = 1; t < B_COUNT; t++) if (nb[t]) Serial.printf(" %s:%d", buildingName(t), nb[t]);
       Serial.println();
+      int pil = 0;
+      for (int i = 0; i < MAX_VILLAGERS; i++) pil += W.v[i].alive && W.v[i].tribe == k && W.v[i].state == S_PILGRIM;
+      int hw = W.ch.holyWar[k] - 1, hs = siteHolder(T.deity);
+      Serial.printf("    church coffers %u clergy %d strife %d devotion %d zealous %d holywar %s (%d days) pilgrims out %d next %d"
+                    " | %s held by %s\n",
+                    W.ch.coffers[k], W.ch.clergy[k], W.ch.strife[k], T.devotion, zealous(k),
+                    hw >= 0 && W.t[hw].alive ? W.t[hw].name : "-", W.ch.warDays[k], pil, W.ch.pilgrimCd[k],
+                    siteName(T.deity), hs >= 0 ? W.t[hs].name : "nobody");
     }
   }
   {
@@ -382,9 +395,14 @@ static void handleSerial() {
         break;
       }
       case 'w': saveWorld(); break;
-      case 'o': {  // look at something: o (a boat at sea, else a dock) / o1 (a mine)
+      case 'o': {  // look at something: o (a boat at sea, else a dock) / o1 (a mine) / os<d> (a holy site)
         extern void uiLookAt(int tx, int ty);
         int x = -1, y = -1;
+        if (line[1] == 's') {  // os<d>: a holy site (0 Sun .. 5 Earth)
+          int d = iclamp(atoi(line + 2), 0, DE_COUNT - 1);
+          if (W.ch.siteX[d] != 255) { uiLookAt(W.ch.siteX[d], W.ch.siteY[d]); Serial.printf("looking at the %s\n", siteName(d)); }
+          break;
+        }
         bool mine = atoi(line + 1) == 1;
         for (int i = 0; i < MAX_BOATS && !mine && x < 0; i++)
           if (g_boats[i].active) { x = g_boats[i].px / TILE; y = g_boats[i].py / TILE; }

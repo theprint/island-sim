@@ -421,6 +421,14 @@ static void drawMap(Canvas& c) {
     if (!v.alive || (v.flags & VF_HIDDEN)) continue;
     cvPixel(c, MAP_X0 + v.x * 2, MAP_Y0 + v.y * 2, i == g_follow ? C_ACCENT : RGB565(255, 255, 255));
   }
+  // the holy sites: a little gold cross
+  for (int d = 0; d < DE_COUNT; d++) {
+    if (W.ch.siteX[d] == 255) continue;
+    int sx = MAP_X0 + W.ch.siteX[d] * 2, sy = MAP_Y0 + W.ch.siteY[d] * 2;
+    uint16_t gc = RGB565(255, 214, 90);
+    cvPixel(c, sx, sy - 1, gc); cvPixel(c, sx - 1, sy, gc); cvPixel(c, sx, sy, gc); cvPixel(c, sx + 1, sy, gc);
+    cvPixel(c, sx, sy + 1, gc); cvPixel(c, sx, sy + 2, gc);
+  }
   // camera rectangle
   int rx = MAP_X0 + (int)g_camX / 4, ry = MAP_Y0 + (int)g_camY / 4;
   cvRect(c, rx, ry, viewW() / 4, viewH() / 4, C_ACCENT);
@@ -654,6 +662,17 @@ static void drawTribeDetail(Canvas& c) {
   snprintf(b, sizeof(b), "%d%%", T.devotion);
   cvText(c, x + 72, y, b, C_DIM);
   y += 11;
+  if (!T.outlaw && (W.ch.coffers[k] || W.ch.clergy[k] >= 10 || W.ch.holyWar[k])) {  // the church
+    int hs = siteHolder(T.deity);
+    snprintf(b, sizeof(b), "Church %ug  Clergy %d%%", W.ch.coffers[k], W.ch.clergy[k]);
+    int cx = cvText(c, 14, y, b, C_DIM);
+    if (W.ch.holyWar[k] && isTown(W.ch.holyWar[k] - 1)) {
+      snprintf(b, sizeof(b), "  HOLY WAR on %s", W.t[W.ch.holyWar[k] - 1].name);
+      cvText(c, cx, y, b, RGB565(240, 110, 100));
+    } else if (zealous(k)) cx = cvText(c, cx, y, "  ZEALOUS", RGB565(255, 170, 80));
+    if (!W.ch.holyWar[k] && hs == k) { snprintf(b, sizeof(b), "  Holds the %s", siteName(T.deity)); cvText(c, cx, y, b, RGB565(255, 214, 90)); }
+    y += 10;
+  }
   // (happiness is on the heart in the header)
   snprintf(b, sizeof(b), "Food %d Wood %d Stone %d Pelts %d Iron %d", T.food, T.wood, T.stone, T.pelts, T.iron);
   cvText(c, 14, y, b, C_DIM);
@@ -934,7 +953,7 @@ static const char* const godDesc[GP_COUNT] = {"Douse fires, grow crops", "Gift f
 static void drawGod(Canvas& c) {
   char b[48];
   cvIcon(c, IC_FAITH, 6, HUD_H + 5, C_ACCENT);
-  snprintf(b, sizeof(b), "Faith %d/%d  (+1 at dawn, more from priests)", W.faith, FAITH_MAX);
+  snprintf(b, sizeof(b), "Faith %d/%d  (half price at a holy site)", W.faith, faithMax());
   cvText(c, 18, HUD_H + 5, b, C_TEXT);
   for (int i = 0; i < GP_COUNT; i++) {
     int col = i % 2, row = i / 2;
@@ -952,7 +971,7 @@ static void godTap(int x, int y) {
   int col = (x - 4) / 158, row = (y - HUD_H - 18) / 52;
   if (col < 0 || col > 1 || row < 0 || row > 3 || y < HUD_H + 18) return;
   int i = row * 2 + col;
-  if (W.faith < godPowerCost[i]) { sfx(SFX_TAP); return; }
+  if (W.faith < (godPowerCost[i] + 1) / 2) { sfx(SFX_TAP); return; }  // (a holy site halves the cost)
   godTarget = i;
   screen = SC_WORLD;
   g_follow = -1; panelTribe = -1;

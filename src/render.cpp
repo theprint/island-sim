@@ -258,6 +258,17 @@ static const char* const A_BROTHEL[] = {"...TT...", "..TTTT..", ".TTTTTT.", "TTT
                                         ".cccrrc."};
 static const char* const A_ARENA[] = {"...T....T...", "..gggggggg..", ".gGgGgGgGgG.", "gGssSsssSsGg", "gGsssssSssGg",
                                       "gGgGgGgGgGgg", "gkggGkggGkgg", "gkggGkggGkgg", "GGGGGGGGGGGG"};
+// the church: a cathedral, and the holy sites of the six spirits (o, f and l glow at night)
+static const char* const A_CATHEDRAL[] = {"....YY....", "....kk....", "....TT....", "...cTTc...", "...cTTc...", "..cTTTTc..",
+                                          ".cTTTTTTc.", "TTTTTTTTTT", "tttttttttt", "cGccooccGc", "cGcoffocGc",
+                                          "cGccooccGc", "cGcckkccGc", "cccckkcccc", "LLLLLLLLLL"};
+static const char* const A_SUNSTONE[] = {"....YYYY....", "...YooooY...", "....YYYY....", "............", "G..gG..Gg..G", "gG.gG..gG.Gg", "gG.gG..gG.Gg", "gG.gG..gG.Gg", "GG.GG..GG.GG", "............"};
+static const char* const A_SEASHRINE[] = {"...ll...", "..wwww..", ".wLLLLw.", ".wL..Lw.", ".wLuuLw.", ".wL..Lw.", "wwwwwwww",
+                                          "LLLLLLLL"};
+static const char* const A_ELDERTREE[] = {"...eEEEEe...", "..eEoeeeEe..", ".eEeeEeEoEe.", "eEeEeeEeeEEe", "EeoeEEeeEeoE", "eEEeeEoeEeEe", ".eEeEeeEeEe.", "..EEeqqeEE..", "....qqqq....", "....qBqq....", "...qqqqqq...", "..qq.qq.qq..", ".gg......gg."};
+static const char* const A_STORMPEAK[] = {"....Y.....", "...YkY....", "....krr...", "....krrr..", "....kr....", "....k.....", "...gGg....", "..gGgGg...", ".gGgGgGg..", "gGgGgGgGg."};
+static const char* const A_MOONPOOL[] = {"....www...", "...ww.....", "...ww.....", "....www...", "..........", ".gGgGgGg..", "gUuuvuuUg.", "GuvuuuvuG.", ".gGgGgGg.."};
+static const char* const A_DEEPCAVE[] = {"..MMMM..", ".MRRRRM.", "MRKKKKRM", "RKKooKKR", "RKKffKKR", "MMMMMMMM"};
 static const char* const A_ORCHARD[] = {".ee..ee.", "eeEeeeEe", "eEEeEEEe", ".EE..EE.", "..q...q.", "..q...q.", "........", "........"};
 
 enum { S_TENT, S_HUT, S_HOUSE, S_STORE, S_WELL, S_WORKSHOP, S_MARKET, S_TEMPLE, S_TOWER, S_RUIN, S_SCAFF, S_FOUND,
@@ -268,7 +279,8 @@ enum { S_TENT, S_HUT, S_HOUSE, S_STORE, S_WELL, S_WORKSHOP, S_MARKET, S_TEMPLE, 
        S_JAIL, S_DUNGEON, S_GUARDH, S_HIDEOUT, S_BEAR0, S_BEAR1, S_WAGON,
        S_BARLEY, S_HOPS, S_TURNIP, S_CARROT, S_CABBAGE, S_BEET,
        S_GRANARY, S_MILL, S_BAKERY, S_BREWERY, S_WINERY, S_TAVERN, S_ORCHARD, S_MINE,
-       S_WTOWER, S_AQUEDUCT, S_SEWER, S_DANCE, S_PIT, S_THEATRE, S_BROTHEL, S_ARENA, S_NUM };
+       S_WTOWER, S_AQUEDUCT, S_SEWER, S_DANCE, S_PIT, S_THEATRE, S_BROTHEL, S_ARENA,
+       S_CATHEDRAL, S_SITE0, S_SITE1, S_SITE2, S_SITE3, S_SITE4, S_SITE5, S_NUM };
 static Spr spr[S_NUM];
 
 // ground tiles (8x8 index arrays)
@@ -381,6 +393,9 @@ void renderInit() {
   spr[S_WINERY] = MK(A_WINERY); spr[S_TAVERN] = MK(A_TAVERN); spr[S_ORCHARD] = MK(A_ORCHARD); spr[S_MINE] = MK(A_MINE);
   spr[S_WTOWER] = MK(A_WTOWER); spr[S_AQUEDUCT] = MK(A_AQUEDUCT); spr[S_SEWER] = MK(A_SEWER); spr[S_DANCE] = MK(A_DANCE);
   spr[S_PIT] = MK(A_PIT); spr[S_THEATRE] = MK(A_THEATRE); spr[S_BROTHEL] = MK(A_BROTHEL); spr[S_ARENA] = MK(A_ARENA);
+  spr[S_CATHEDRAL] = MK(A_CATHEDRAL);
+  spr[S_SITE0 + DE_SUN] = MK(A_SUNSTONE); spr[S_SITE0 + DE_SEA] = MK(A_SEASHRINE); spr[S_SITE0 + DE_FOREST] = MK(A_ELDERTREE);
+  spr[S_SITE0 + DE_STORM] = MK(A_STORMPEAK); spr[S_SITE0 + DE_MOON] = MK(A_MOONPOOL); spr[S_SITE0 + DE_EARTH] = MK(A_DEEPCAVE);
   genGround();
   buildPalettes();
 }
@@ -633,7 +648,7 @@ static void buildDrawList(int tx0, int ty0, int tx1, int ty1) {
     for (int tx = imax(0, tx0); tx <= imin(MAP_W - 1, tx1); tx++) {
       const Tile& t = tileAt(tx, ty);
       uint8_t tt = t.t & TF_MASK;
-      if (t.bld || tt == T_FOREST || tt == T_FIRE || (t.t & TF_BUSH)) {
+      if (t.bld || tt == T_FOREST || tt == T_FIRE || (t.t & TF_BUSH) || holySiteAt(tx, ty) >= 0) {
         if (dlN >= 1500) break;
         dl[dlN++] = {(int16_t)(ty * TILE + 7), K_TILE, (uint16_t)(ty * MAP_W + tx)};
       }
@@ -710,6 +725,7 @@ static void drawBuilding(Canvas& c, const Building& b) {
     case B_THEATRE: s = S_THEATRE; break;
     case B_BROTHEL: s = S_BROTHEL; break;
     case B_ARENA: s = S_ARENA; break;
+    case B_CATHEDRAL: s = S_CATHEDRAL; break;
     case B_DOCK: {
       s = S_DOCK;
       // a little boat moored on the first neighbouring water tile, bobbing gently (unless it's out at sea)
@@ -772,6 +788,8 @@ static void drawTileObj(Canvas& c, int i) {
   const Tile& t = tileAt(tx, ty);
   const uint16_t* p = pal[MAX_TRIBES];
   if (t.bld) { drawBuilding(c, W.b[t.bld - 1]); return; }
+  int site = holySiteAt(tx, ty);
+  if (site >= 0) { blitOnTile(c, spr[S_SITE0 + site], tx, ty, p); return; }
   uint8_t tt = t.t & TF_MASK;
   uint32_t h = hash32(i * 2246822519u);
   int jit = (int)(h % 3) - 1;
@@ -878,6 +896,11 @@ static void drawVillagerAt(Canvas& c, const Villager& v, int wx, int wy, const u
       bool up = (g_frame / 4 + idx) & 1;
       for (int k = 0; k < 3; k++) wpix(c, sx, y0 - 1 + k + (up ? 0 : 1), p[P_WHITE]);
       wpix(c, sx, y0 + 3, p[P_DBROWN]);
+    }
+    if (v.state == S_PILGRIM) {  // a pilgrim's staff
+      int sx = flip ? x0 - 1 : x0 + 4;
+      for (int k = 0; k < 6; k++) wpix(c, sx, y0 - 1 + k, p[P_BROWN]);
+      wpix(c, sx, y0 - 2, p[P_CREAM]);
     }
     if (v.flags & (VF_JAILED | VF_CAPTIVE)) {  // in chains (or tied with rope)
       uint16_t ch = p[(v.flags & VF_CAPTIVE) ? P_BROWN : P_GREY];

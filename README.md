@@ -203,10 +203,28 @@ works, when you want to know.
   - *Pious*: more devotion, more priests.
 
   When a leader dies, someone new takes over, and the chronicle records it.
-- **Religion**: every tribe worships a spirit (Sun, Sea, Forest, Storm, Moon or Earth). Devotion settles around
-  30%. Priests and temples raise it, and devout tribes with priests send *you* extra faith (max 20). Your blessings
-  raise devotion, and lightning and plague shake it. Each spirit has a yearly holy-day festival. Devout tribes can
-  convert their friends, and a shared faith warms relations.
+- **Religion**: every tribe worships a spirit (Sun, Sea, Forest, Storm, Moon or Earth). Devout tribes with priests
+  send *you* extra faith. Your blessings raise devotion, and lightning and plague shake it. Each spirit has a yearly
+  holy-day festival. Devout tribes can convert their friends, and a shared faith warms relations.
+  - **Devotion** drifts toward a level the town earns: about 30% with nothing, more with priests, a temple, a
+    cathedral, a pious ruler, pious townsfolk, hard times and holding the spirit's holy site. Comfort cools it: a
+    great city, a brothel and a crooked clergy.
+  - **The church** collects a tithe from the treasury (more in a big, devout town). It pays for the holy-day
+    festival, feeds the hungry in a famine, and in a devout city rebuilds the temple as a **cathedral** (500 of its
+    own gold). Each cathedral on the island raises your faith limit by 5 (up to 40).
+  - **The clergy's sway** grows with devotion, priests, a cathedral and a full church purse. Strong priests under a
+    ruler who isn't pious lead to strife. In time the ruler bows to the priests (and rules as a Pious leader),
+    seizes the temple's gold, or, when the priests are strong enough, is deposed in favour of a pious successor.
+  - **Zeal**: a very devout town with powerful priests closes its brothel, sours on towns of other faiths and may
+    declare a **holy war** on a town of another faith that holds its spirit's holy site. Its soldiers march until
+    that town bends the knee (and may be made to convert), or the war peters out after two years.
+  - **Holy sites**: each spirit has one on the island: the Sun Stone on an open hilltop, the Sea Shrine on the shore,
+    the Elder Tree deep in the woods, the Storm Peak in the mountains, the Moon Pool by a still lake and the Deep
+    Cave under the mountains. No one builds on them or fells the Elder Tree. The town whose lands hold a site gains
+    devotion and the pilgrims' coin. The island map marks them with a gold cross.
+  - **Pilgrims**: a few times a year (most in the spirit's holy season, never in winter), a handful of the faithful
+    walk with staffs to their spirit's site, leave an offering, pray and walk home. Bandits rob them, and a zealous
+    town of another faith jeers them off its holy ground.
 - **Competition with a bias toward trade**: territories expand as villages grow. Overlapping borders and
   chopping on a neighbour's land hurt relations. Trade caravans exchange surpluses and improve relations a lot.
   Wolf pelts are a prized trade good (worth about five loads of anything else, six in autumn and winter).
@@ -512,9 +530,10 @@ Nature sounds · Brightness · New island (tap twice).
 **Auto tour**: after 60 s without input, the camera starts following interesting villagers (traders,
 migrants, the sick), visits villages and jumps to dramatic events. Touch the screen to take over.
 
-**God powers** use *faith* (+1 each dawn, more from priests, max 20): Rain (2, also puts out burning buildings),
-Bless (3), Heal (2), Lightning (1, sets roofs alight), Grow forest (1), Plague (2), Exodus (4), Settlers (6). Pick a
-power, then tap the target on the map.
+**God powers** use *faith* (+1 each dawn, more from priests and pilgrims; max 20, +5 for each cathedral): Rain (2,
+also puts out burning buildings), Bless (3), Heal (2), Lightning (1, sets roofs alight), Grow forest (1), Plague (2),
+Exodus (4), Settlers (6). Pick a power, then tap the target on the map. Cast at a holy site (within 3 tiles), a power
+costs half.
 
 ## Sound
 
@@ -536,7 +555,7 @@ put a resistor in series with the speaker (one leg of the speaker wire): 22 Ω r
 
 The world auto-saves to the ESP32's internal flash (LittleFS) every 5 minutes and resumes after a power cycle.
 No SD card is needed. Time does not pass while the board is unpowered. Saves from every earlier version (v6 on)
-are migrated automatically; the save is v16 (about 80 KB). If a save can't be read, it is kept as `/world.bak`
+are migrated automatically; the save is v17 (about 80 KB). If a save can't be read, it is kept as `/world.bak`
 rather than overwritten.
 
 ### The SD card archive (optional)
@@ -574,7 +593,7 @@ deaths by cause since boot) · `P` profile (time spent per part of the sim since
 `L` reload last save · `a<n>` play sound n · `v<0-4>` volume · `u` UI state · `x<n>` speed · `w` save · `n` new island ·
 `t x y` tap · `l x y` long-press · `d x0 y0 x1 y1` drag · `p` screenshot · `r` raw touch log ·
 `c` show touch calibration · `k` recalibrate touch · `i` toggle display inversion · `o` look at a boat at sea (or a
-dock) · `o1` look at a mine · `D` SD card status · `G` the end of the island's chronicle file on the card ·
+dock) · `o1` look at a mine · `os<0-5>` look at a holy site · `D` SD card status · `G` the end of the island's chronicle file on the card ·
 `R` list the yearly backups · `R<year>` restore one · `R0` undo a restore · `F FORMAT` erase and format the SD card
 (FAT32).
 

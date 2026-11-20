@@ -76,7 +76,7 @@ const char* buildingName(uint8_t type) {
                                          "Jail", "Dungeon", "Guardhouse", "Hideout", "Granary", "Windmill", "Bakery",
                                          "Brewery", "Winery", "Tavern", "Orchard", "Mine", "Water tower",
                                          "Aqueduct", "Sewers", "Dance hall", "Fight pit", "Theatre", "Brothel",
-                                         "Arena"};
+                                         "Arena", "Cathedral"};
   return type < B_COUNT ? n[type] : "?";
 }
 
@@ -173,6 +173,10 @@ void villagerActivity(const Villager& v, char* out, int n) {
       else snprintf(out, n, "In a cell, %d days to go", v.sentence);
       return;
     case S_DUEL: snprintf(out, n, "Trial by combat!"); return;
+    case S_PILGRIM:
+      snprintf(out, n, v.task == 0 ? "On pilgrimage to the %s" : (v.task == 1 ? "Praying at the %s" : "Home from the %s"),
+               siteName(v.aux % DE_COUNT));
+      return;
     case S_AMBUSH: snprintf(out, n, "Lying in ambush"); return;
     case S_ESCORT: snprintf(out, n, "Riding escort"); return;
     case S_MIGRATE:

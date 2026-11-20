@@ -221,7 +221,8 @@ static inline bool inCustody(const Villager& v) { return v.flags & (VF_JAILED | 
 // busy with something that mustn't be interrupted (custody, a duel, a journey, an escort, an ambush, a raid)
 static inline bool unavailable(const Villager& v) {
   return inCustody(v) || v.state == S_DUEL || v.state == S_AMBUSH || v.state == S_ESCORT || v.state == S_MIGRATE || v.state == S_ATSEA ||
-         v.state == S_RAID_GO || v.state == S_RAID_BACK || v.state == S_TRADE_GO || v.state == S_TRADE_BACK;
+         v.state == S_RAID_GO || v.state == S_RAID_BACK || v.state == S_TRADE_GO || v.state == S_TRADE_BACK ||
+         v.state == S_PILGRIM;
 }
 
 // =====================================================================================  relations
@@ -275,8 +276,10 @@ static const BInfo BI[B_COUNT] = {
     {24, 20, 3, 0, TC_DRAMA},          // THEATRE
     {16, 6, 3, 0, TC_CURRENCY},        // BROTHEL
     {20, 80, 4, 0, TC_ENGINEERING},    // ARENA (a city's great games)
+    {30, 60, 4, 0, TC_THEOLOGY},       // CATHEDRAL (a city's temple rebuilt with the church's gold; counts as a temple)
 };
 // what the newer works cost the treasury on top of the materials
+#define CATHEDRAL_GOLD 500  // from the church's coffers, not the treasury
 static int bGold(int type) {
   switch (type) {
     case B_WATERTOWER: return 40;
@@ -379,7 +382,7 @@ static int countB(int k, int type) {
   int n = 0;
   for (int i = 0; i < MAX_BUILDINGS; i++) {
     const Building& b = W.b[i];
-    if (b.tribe == k && bUsable(b) && (b.type == type)) n++;
+    if (b.tribe == k && bUsable(b) && (b.type == type || (type == B_TEMPLE && b.type == B_CATHEDRAL))) n++;
   }
   return n;
 }
@@ -426,7 +429,7 @@ static bool pBuildSite(int x, int y, void* c) {
     if (tileAt(nx, ny).bld) nb++;
     if (isWater(terr(nx, ny))) return false;
   }
-  return nb <= 2;
+  return nb <= 2 && holySiteAt(x, y) < 0;
 }
 
 static int findBuildSite(int k, int rmin, int rmax) {
@@ -445,7 +448,7 @@ static bool pDockSite(int x, int y, void* c) {
   uint8_t tt = t.t & TF_MASK;
   if (t.bld || (tt != T_GRASS && tt != T_SAND) || (t.t & TF_ROAD)) return false;
   uint8_t o = t.meta & 7;
-  if (o && o != p->tribe + 1) return false;
+  if ((o && o != p->tribe + 1) || holySiteAt(x, y) >= 0) return false;
   static const int8_t d4[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
   for (auto& q : d4) {
     int nx = x + q[0], ny = y + q[1];
@@ -469,7 +472,7 @@ static bool pMineSite(int x, int y, void* c) {
     if (tileAt(nx, ny).bld) return false;
     face |= terr(nx, ny) == T_MOUNTAIN;
   }
-  return face;
+  return face && holySiteAt(x, y) < 0;
 }
 static int findMineSite(int k, int rmax) {
   Tribe& T = W.t[k];
@@ -680,6 +683,7 @@ static int speedOf(const Villager& v) {
   if (v.flags & VF_SICK) s = s * 2 / 3;
   if (v.state == S_RAID_GO || v.state == S_RAID_BACK || v.state == S_AMBUSH) s = 32;
   if (v.state == S_TRADE_GO || v.state == S_TRADE_BACK || v.state == S_ESCORT) s = 29;
+  if (v.state == S_PILGRIM) s = 24;
   if (v.flags & (VF_JAILED | VF_CAPTIVE)) s = 22;  // in chains
   if (v.flags & VF_STRANGER) s = 17;  // a weary castaway on the last cumbersome path
   uint8_t t = terr(v.nx, v.ny);
@@ -796,7 +800,7 @@ static int g_predTribe;
 static bool ownerOk(int x, int y) { uint8_t o = owner(x, y); return o == 0 || o == g_predTribe + 1; }
 static bool pWood(int x, int y, void*) {
   const Tile& t = tileAt(x, y);
-  return (t.t & TF_MASK) == T_FOREST && !(t.t & TF_RESERVED) && t.res >= 120 && !t.bld;
+  return (t.t & TF_MASK) == T_FOREST && !(t.t & TF_RESERVED) && t.res >= 120 && !t.bld && holySiteAt(x, y) < 0;
 }
 // ---- forestry. Woods on a town's own land only grow back if someone tends them (recounted daily; not saved)
 static uint8_t foresters[MAX_TRIBES];
@@ -817,7 +821,7 @@ bool goldenAge(int k) { return k >= 0 && k < MAX_TRIBES && W.golden[k]; }
 // old growth that can be thinned without felling the tree
 static bool pOldWood(int x, int y, void*) {
   const Tile& t = tileAt(x, y);
-  return (t.t & TF_MASK) == T_FOREST && !(t.t & TF_RESERVED) && t.res >= 230 && !t.bld && ownerOk(x, y);
+  return (t.t & TF_MASK) == T_FOREST && !(t.t & TF_RESERVED) && t.res >= 230 && !t.bld && ownerOk(x, y) && holySiteAt(x, y) < 0;
 }
 // open ground on our own land, out past the houses, to plant: next to the woods, or well out of town
 static bool pPlant(int x, int y, void*) {
@@ -878,7 +882,7 @@ static bool pTill(int x, int y, void* c) {
   if (d < 2 || d > p->rmax) return false;
   const Tile& t = tileAt(x, y);
   if (t.bld || (t.t & (TF_MASK | TF_BUSH | TF_RESERVED)) != T_GRASS) return false;
-  if ((t.meta >> 3) >= 6 || !ownerOk(x, y)) return false;
+  if ((t.meta >> 3) >= 6 || !ownerOk(x, y) || holySiteAt(x, y) >= 0) return false;
   if (d <= 4) return true;
   for (int k = 0; k < 4; k++) {
     int nx = x + DX[k], ny = y + DY[k];
@@ -1612,7 +1616,6 @@ static void finishWork(Villager& v, int idx) {
       break;
     }
     case J_PRIEST:
-      T.devotion = imin(100, T.devotion + 1);
       if (seen && rndi(2)) fxTile(FX_SPARKLE, v.x, v.y);
       break;
     case J_HERDER:
@@ -1730,6 +1733,7 @@ static void finishWork(Villager& v, int idx) {
           if (b.pad) milestone(v.tribe, b.x, b.y, "%s strikes gold!", T.name);
         } else if (b.type == B_AQUEDUCT) milestone(v.tribe, b.x, b.y, "Running water flows in %s", T.name);
         else if (b.type == B_SEWER) milestone(v.tribe, b.x, b.y, "%s lays sewers under its streets", T.name);
+        else if (b.type == B_CATHEDRAL) milestone(v.tribe, b.x, b.y, "The cathedral of %s is raised!", T.name);
         else if (b.type == B_ARENA) milestone(v.tribe, b.x, b.y, "%s raises a great arena", T.name);
         else if (b.type >= B_STORE && b.type != B_RUIN)
           chronicle(v.tribe, b.x, b.y, strchr("AEIOU", buildingName(b.type)[0]) ? "%s built an %s" : "%s built a %s", T.name,
@@ -1942,6 +1946,7 @@ static void doRaid(Villager& v) {
 
 static void settleTribe(int k);
 
+static void pilgrimStep(Villager& v);
 static void updateVillager(int i) {
   Villager& v = W.v[i];
   if (!v.alive || v.state == S_JAILED) return;  // in a cell or a bandit camp: the days are counted elsewhere
@@ -1969,7 +1974,7 @@ static void updateVillager(int i) {
   if (v.state == S_AMBUSH || v.state == S_ESCORT) {
     Villager& t = W.v[v.aux % MAX_VILLAGERS];
     bool travelling = t.alive && !(t.flags & VF_HIDDEN) &&
-                      (t.state == S_TRADE_GO || t.state == S_TRADE_BACK || t.state == S_MIGRATE);
+                      (t.state == S_TRADE_GO || t.state == S_TRADE_BACK || t.state == S_MIGRATE || t.state == S_PILGRIM);
     if (v.state == S_AMBUSH) {
       if (!travelling || ++v.stuck > 40) { v.state = S_IDLE; v.task = 0; return; }
       if (cheb(t.x, t.y, v.x, v.y) <= 1) { resolveAmbush(i); return; }
@@ -1987,7 +1992,7 @@ static void updateVillager(int i) {
   // arrived (or idle). Need re-path?
   bool targeted = v.state == S_TOWORK || v.state == S_DELIVER || v.state == S_GOHOME || v.state == S_TRADE_GO ||
                   v.state == S_TRADE_BACK || v.state == S_MIGRATE || v.state == S_RAID_GO || v.state == S_RAID_BACK ||
-                  v.state == S_DUEL;
+                  v.state == S_DUEL || v.state == S_PILGRIM;
   bool hunting = v.state == S_TOWORK && (v.job == J_HUNTER || (v.job == J_SOLDIER && v.task == TASK_HUNTWOLF));
   if (targeted && (v.x != v.tx || v.y != v.ty)) {
     if (hunting) {
@@ -2073,6 +2078,7 @@ static void updateVillager(int i) {
       return;
     case S_DUEL:
       return;  // stand and wait for the duel (fought in duelTick)
+    case S_PILGRIM: pilgrimStep(v); return;
     case S_MIGRATE:
       if (v.flags & (VF_JAILED | VF_CAPTIVE)) {  // delivered to a cell / dragged into a bandit camp
         v.state = S_JAILED; v.flags |= VF_HIDDEN; v.pathLen = v.pathPos = 0;
@@ -2420,6 +2426,9 @@ int foundTribe(int x, int y, int parent, int settlers, bool withCamp) {
   if (k < 0) return -1;
   W.dynasty[k] = 0;  // a new town in an old slot: no throne yet (nor the old town's truce, golden age or plague)
   W.truce[k] = W.golden[k] = W.plague[k] = 0;
+  W.ch.coffers[k] = 0; W.ch.clergy[k] = W.ch.strife[k] = W.ch.holyWar[k] = W.ch.warDays[k] = 0;
+  W.ch.pilgrimCd[k] = 24; W.ch.zeal[k] = 0;
+  for (int i = 0; i < MAX_TRIBES; i++) if (W.ch.holyWar[i] == k + 1) W.ch.holyWar[i] = 0;
   // pick an unused colour
   bool used[NUM_COLORS] = {0};
   for (int i = 0; i < MAX_TRIBES; i++) if (isTown(i)) used[W.t[i].color % NUM_COLORS] = true;
@@ -2582,7 +2591,7 @@ static void assignJobs(int k) {
       continue;
     if (v.ageDays < APPRENTICE_DAYS) { v.job = J_CHILD; continue; }  // from 9, apprentices work
     if (v.ageDays >= ELDER_DAYS) { if (v.job != J_TRADER) v.job = J_ELDER; continue; }
-    if (v.job == J_TRADER || v.state == S_MIGRATE || v.state == S_RAID_GO || v.state == S_RAID_BACK) continue;
+    if (v.job == J_TRADER || v.state == S_MIGRATE || v.state == S_RAID_GO || v.state == S_RAID_BACK || v.state == S_PILGRIM) continue;
     able[A++] = i;
   }
   if (!A) return;
@@ -2764,7 +2773,7 @@ static void chooseProject(int k) {
     // what the ruler cares for: a pious or principled one won't have a brothel; a fighter likes a pit
     const Villager* L = ruler(k);
     bool prude = T.trait == TR_PIOUS || (L && (hasPers(*L, PT_PIOUS) || hasPers(*L, PT_PRINCIPLED)));
-    bool vice = !prude && (T.corruption >= 10 || T.devotion < 30 ||
+    bool vice = !prude && !zealous(k) && (T.corruption >= 10 || T.devotion < 30 ||
                            (L && (hasPers(*L, PT_GREEDY) || hasPers(*L, PT_SLY) || hasPers(*L, PT_DEVIOUS))));
     bool brawny = T.trait == TR_HOTHEAD || T.pop >= 45 ||
                   (L && (hasPers(*L, PT_BRAVE) || hasPers(*L, PT_QUARREL) || hasPers(*L, PT_RECKLESS)));
@@ -2817,6 +2826,13 @@ static void chooseProject(int k) {
         Building& b = W.b[i];
         if (b.tribe == k && b.type == B_JAIL && b.progress >= 100 && !b.ntype) { upgrade = i; want = B_DUNGEON; break; }
       }
+    // a devout city's church rebuilds the temple as a cathedral, with its own gold
+    if (want == B_NONE && canBuild(k, B_CATHEDRAL) && hasTech(T, TC_ENGINEERING) && !countB(k, B_CATHEDRAL) &&
+        T.devotion >= 55 && W.ch.coffers[k] >= CATHEDRAL_GOLD + 100)
+      for (int i = 0; i < MAX_BUILDINGS; i++) {
+        Building& b = W.b[i];
+        if (b.tribe == k && b.type == B_TEMPLE && b.progress >= 100 && !b.ntype) { upgrade = i; want = B_CATHEDRAL; break; }
+      }
     if (want == B_NONE) {
       // upgrade dwellings when rich
       for (int i = 0; i < MAX_BUILDINGS; i++) {
@@ -2845,6 +2861,10 @@ static void chooseProject(int k) {
   }
   T.wood -= bi.wood; T.stone -= bi.stone;
   T.gold = (uint16_t)imax(0, (int)T.gold - bGold(want));
+  if (want == B_CATHEDRAL) {
+    W.ch.coffers[k] -= CATHEDRAL_GOLD;
+    chronicle(k, T.cx, T.cy, "%s begins a cathedral", T.name);
+  }
 }
 
 static void checkEra(int k) {
@@ -3099,6 +3119,10 @@ static void raidDecision(int k) {
     if (p == k || !isTown(p) || !P.settled || sameRealm(k, p)) continue;  // no raiding within a realm
     if (W.truce[p] && !desperate) continue;                                 // nor a town under a truce
     int r = W.rel[k][p];
+    if (W.ch.holyWar[k] == p + 1 && warlike && !hungry && !desperate) {  // a holy war: conquer them, or harry them
+      target = p; mode = canTakeVassal(k, p, true) ? 2 : 0;
+      break;
+    }
     if (hungry && r <= (hot ? -30 : -50) && P.food > 20) { target = p; mode = 0; }
     else if (desperate && r <= 15 && P.pop >= 8) { target = p; mode = 1; }  // any tribe that isn't a close friend
     else if (warlike && !hungry && !desperate) {
@@ -3107,7 +3131,9 @@ static void raidDecision(int k) {
     }
   }
   if (target < 0) return;
+  bool holy = mode != 3 && W.ch.holyWar[k] == target + 1;
   int p = mode == 3 ? 1000 : (mode == 1 ? 90 : (mode == 2 ? (hot ? 70 : 30) : (hungry ? (hot ? 500 : 300) : 40)));
+  if (holy) p = 150;
   if (mode != 3 && W.t[target].liege && W.t[target].liege != k + 1) p /= 2;  // they have a lord to call on
   if (!chance(p)) return;
   int sent = 0, maxSent = mode == 1 ? 2 : (mode >= 2 ? imin(soldiers, 5) : 3 + (soldiers ? 1 : 0));
@@ -3141,7 +3167,8 @@ static void raidDecision(int k) {
     return;
   }
   relAdd(k, target, mode == 2 ? -12 : -20);
-  if (mode == 2) chronicle(k, W.t[target].cx, W.t[target].cy, "%s's soldiers march on %s", T.name, W.t[target].name);
+  if (holy) chronicle(k, W.t[target].cx, W.t[target].cy, "Holy warriors of %s march on %s", T.name, W.t[target].name);
+  else if (mode == 2) chronicle(k, W.t[target].cx, W.t[target].cy, "%s's soldiers march on %s", T.name, W.t[target].name);
   else chronicle(k, W.t[target].cx, W.t[target].cy, "Raiders of %s march on %s!", T.name, W.t[target].name);
 }
 
@@ -3532,19 +3559,322 @@ static int holySeason(uint8_t deity) {
   static const uint8_t s[DE_COUNT] = {SUMMER, AUTUMN, SPRING, AUTUMN, WINTER, SPRING};
   return s[deity % DE_COUNT];
 }
+static const Villager* ruler(int k);
+
+// ---- holy sites: one per spirit, somewhere fitting (a hilltop, the shore, deep woods, a peak, a lake, a cave)
+static const char* const SITE_NAMES[DE_COUNT] = {"Sun Stone", "Sea Shrine", "Elder Tree", "Storm Peak", "Moon Pool", "Deep Cave"};
+const char* siteName(int d) { return d >= 0 && d < DE_COUNT ? SITE_NAMES[d] : "?"; }
+int holySiteAt(int x, int y) {
+  for (int d = 0; d < DE_COUNT; d++)
+    if (W.ch.siteX[d] == x && W.ch.siteY[d] == y) return d;
+  return -1;
+}
+static bool nearHolySite(int x, int y, int r) {
+  for (int d = 0; d < DE_COUNT; d++)
+    if (W.ch.siteX[d] != 255 && cheb(x, y, W.ch.siteX[d], W.ch.siteY[d]) <= r) return true;
+  return false;
+}
+
+static int siteScore(int d, int x, int y) {
+  uint8_t t = terr(x, y);
+  if (tileAt(x, y).bld || t == T_FARM || t == T_FIRE || t == T_ASH || isWater(t)) return -1;
+  if (x < 2 || y < 2 || x >= MAP_W - 2 || y >= MAP_H - 2) return -1;
+  for (int k = 0; k < MAX_TRIBES; k++)
+    if (W.t[k].alive && cheb(x, y, W.t[k].cx, W.t[k].cy) < 9) return -1;  // out in the wilds, not in a town
+  for (int e = 0; e < DE_COUNT; e++)
+    if (e != d && W.ch.siteX[e] != 255 && cheb(x, y, W.ch.siteX[e], W.ch.siteY[e]) < 12) return -1;
+  bool open = false;  // somewhere to stand
+  for (int dy = -1; dy <= 1; dy++)
+    for (int dx = -1; dx <= 1; dx++) {
+      uint8_t n = terr(x + dx, y + dy);
+      if ((dx || dy) && !isWater(n) && n != T_MOUNTAIN) open = true;
+    }
+  if (!open) return -1;
+  int cnt[T_COUNT] = {0};
+  for (int yy = y - 3; yy <= y + 3; yy++)
+    for (int xx = x - 3; xx <= x + 3; xx++)
+      if (inMap(xx, yy)) cnt[terr(xx, yy)]++;
+  switch (d) {
+    case DE_SUN: return (t == T_HILL || t == T_GRASS) ? 10 + cnt[T_HILL] * 2 + cnt[T_GRASS] - cnt[T_FOREST] * 2 : -1;
+    case DE_SEA: return (t == T_SAND || t == T_GRASS) && cnt[T_DEEP] ? 10 + cnt[T_DEEP] * 2 + cnt[T_SAND] : -1;
+    case DE_FOREST: return t == T_FOREST ? 10 + cnt[T_FOREST] * 3 : -1;
+    case DE_STORM: return (t == T_MOUNTAIN || t == T_HILL) ? 10 + cnt[T_MOUNTAIN] * 3 + (t == T_MOUNTAIN ? 20 : 0) : -1;
+    case DE_MOON:  // a still lake far from the sea (or at least a quiet meadow)
+      if (cnt[T_DEEP] || (t != T_GRASS && t != T_SAND && t != T_HILL)) return -1;
+      return 10 + cnt[T_WATER] * 4 + cnt[T_GRASS] / 4;
+    case DE_EARTH: return t == T_HILL && cnt[T_MOUNTAIN] ? 10 + cnt[T_MOUNTAIN] * 2 + cnt[T_HILL] : -1;
+  }
+  return -1;
+}
+
+void placeHolySites() {
+  memset(W.ch.siteX, 255, sizeof(W.ch.siteX));
+  memset(W.ch.siteY, 255, sizeof(W.ch.siteY));
+  static const uint8_t order[DE_COUNT] = {DE_STORM, DE_EARTH, DE_SEA, DE_FOREST, DE_MOON, DE_SUN};  // the pickiest first
+  for (int o = 0; o < DE_COUNT; o++) {
+    int d = order[o], best = -1, bs = 0;
+    for (int i = 0; i < MAP_N; i++) {
+      int s = siteScore(d, i % MAP_W, i / MAP_W);
+      if (s < 0) continue;
+      s = s * 8 + (int)(hash32(W.seed * 31u + i * 7u + d) & 7);
+      if (s > bs) { bs = s; best = i; }
+    }
+    if (best < 0) continue;
+    W.ch.siteX[d] = best % MAP_W; W.ch.siteY[d] = best / MAP_W;
+    Tile& q = tileAt(best % MAP_W, best / MAP_W);
+    q.t &= ~(TF_BUSH | TF_RESERVED);
+  }
+}
+
+// the town whose lands hold each site: the owner of the ground, else the nearest town within a day's walk
+static int8_t s_holder[DE_COUNT] = {-1, -1, -1, -1, -1, -1};
+static uint8_t s_devTarget[MAX_TRIBES];   // where each town's devotion is drifting (recomputed daily)
+static uint8_t s_piousN[MAX_TRIBES];      // pious souls in the town (from yesterday's count)
+static void refreshHolders() {
+  for (int d = 0; d < DE_COUNT; d++) {
+    s_holder[d] = -1;
+    if (W.ch.siteX[d] == 255) continue;
+    int x = W.ch.siteX[d], y = W.ch.siteY[d];
+    int o = owner(x, y) - 1;
+    if (o >= 0 && isTown(o)) { s_holder[d] = o; continue; }
+    int bd = 23;  // within a day or so's walk of the town
+    for (int k = 0; k < MAX_TRIBES; k++) {
+      if (!isTown(k) || !W.t[k].settled) continue;
+      int dd = cheb(x, y, W.t[k].cx, W.t[k].cy);
+      if (dd < bd) { bd = dd; s_holder[d] = k; }
+    }
+  }
+}
+int siteHolder(int d) { return d >= 0 && d < DE_COUNT ? s_holder[d] : -1; }
+
+bool zealous(int k) { return isTown(k) && W.ch.zeal[k]; }
+
+int faithMax() {
+  int n = 0;
+  for (int i = 0; i < MAX_BUILDINGS; i++) n += W.b[i].type == B_CATHEDRAL && W.b[i].progress >= 100;
+  return imin(40, FAITH_MAX + n * 5);
+}
+int godPowerCostAt(int p, int tx, int ty) {
+  int c = godPowerCost[p];
+  return nearHolySite(tx, ty, 3) ? (c + 1) / 2 : c;
+}
+
+// ---- pilgrims: a handful of the faithful walk to their spirit's holy site, pray, and walk home
+static void pilgrimageDaily(int k) {
+  Tribe& T = W.t[k];
+  if (W.ch.pilgrimCd[k]) { W.ch.pilgrimCd[k]--; return; }
+  int d = T.deity % DE_COUNT;
+  if (W.ch.siteX[d] == 255 || T.devotion < 40 || T.pop < 10 || !T.settled || T.famine) return;
+  if (curSeason() == WINTER || W.stormTicks || W.hunted) return;  // no one sets out in the snow, a gale, or a manhunt
+  int h = s_holder[d];
+  if (h >= 0 && !sameRealm(h, k) && W.rel[k][h] <= -50) return;  // the road runs through enemy land
+  int sx = W.ch.siteX[d], sy = W.ch.siteY[d];
+  if (!chance(curSeason() == holySeason(d) ? 250 : 50)) return;  // the holy season draws the most
+  int want = 2 + T.devotion / 30 + (T.pop >= 40 ? 1 : 0);
+  int sent = 0;
+  for (int pass = 0; pass < 2 && sent < want; pass++)  // the pious first
+    for (int i = 0; i < MAX_VILLAGERS && sent < want; i++) {
+      Villager& v = W.v[i];
+      if (!v.alive || v.tribe != k || v.ageDays < ADULT_DAYS || v.job == J_ELDER || v.job == J_CHILD || v.job == J_NONE) continue;
+      if (unavailable(v) || (v.flags & (VF_SICK | VF_STRANGER)) || T.leader == i + 1 || v.state == S_PILGRIM) continue;
+      if (v.job == J_SOLDIER || v.job == J_GUARD || v.job == J_JAILOR || v.job == J_TRADER || v.job == J_BUILDER) continue;
+      bool pious = hasPers(v, PT_PIOUS) || v.job == J_PRIEST;
+      if (pass == 0 && !pious) continue;
+      if (pass == 1 && (pious || rndi(3))) continue;
+      releaseTarget(v);
+      if (v.carryAmt) { deposit(T, v.carry, v.carryAmt); v.carry = R_NONE; v.carryAmt = 0; }
+      v.flags &= ~VF_HIDDEN;
+      if (!goTo(v, sx, sy)) { v.state = S_IDLE; continue; }
+      v.state = S_PILGRIM; v.aux = d; v.task = 0; v.stuck = 0; v.timer = 0;
+      sent++;
+    }
+  W.ch.pilgrimCd[k] = sent ? 16 + rndi(16) : 6;
+  if (sent) chronicle(k, T.cx, T.cy, "%s's pilgrims seek the %s", T.name, siteName(d));
+}
+
+static void pilgrimStep(Villager& v) {
+  Tribe& T = W.t[v.tribe];
+  int d = v.aux % DE_COUNT;
+  bool seen = tileOnScreen(v.x, v.y);
+  if (v.task == 0) {  // arrived: an offering, and prayers
+    v.task = 1; v.timer = 50 + rndi(40);
+    T.devotion = (uint8_t)imin(100, T.devotion + 1);
+    if (rndi(2) && W.faith < faithMax()) W.faith++;  // the god hears them
+    int coin = imin(v.purse, 2 + v.purse / 10);
+    v.purse -= coin;
+    int h = s_holder[d];
+    if (h >= 0 && h != v.tribe && isTown(h)) {
+      if (W.t[h].deity != T.deity && zealous(h)) {  // heathens on holy ground: jeered and turned out
+        relAdd(v.tribe, h, -3);
+        if (chance(60)) chronicle(h, v.x, v.y, "%s jeers %s's pilgrims", W.t[h].name, T.name);
+        v.timer = 10;
+      } else {
+        W.t[h].gold = (uint16_t)imin(60000, W.t[h].gold + coin + 1);  // pilgrims spend at the keepers' inns
+        relAdd(v.tribe, h, W.t[h].deity == T.deity ? 2 : 1);
+      }
+    } else {
+      W.ch.coffers[v.tribe] = (uint16_t)imin(60000, W.ch.coffers[v.tribe] + coin);
+    }
+    if (seen) fxTile(FX_SPARKLE, v.x, v.y);
+    return;
+  }
+  if (v.task == 1) {  // praying
+    if (v.timer) {
+      v.timer--;
+      if (seen && rndi(30) == 0) fxTile(FX_SPARKLE, v.x, v.y);
+      return;
+    }
+    v.task = 2;
+    if (!goTo(v, T.cx, T.cy)) { v.state = S_IDLE; v.task = 0; }
+    return;
+  }
+  v.state = S_IDLE; v.task = 0;  // home again
+}
+
+// ---- the clergy and the throne
+static int piousCandidate(int k) {
+  const Tribe& T = W.t[k];
+  int best = -1, bs = 0;
+  for (int i = 0; i < MAX_VILLAGERS; i++) {
+    const Villager& v = W.v[i];
+    if (!v.alive || v.tribe != k || v.ageDays < YEARS(20) || T.leader == i + 1 || unavailable(v) || (v.flags & VF_SICK)) continue;
+    bool pious = hasPers(v, PT_PIOUS);
+    if (!pious && v.job != J_PRIEST) continue;
+    int s = (pious ? 30 : 0) + (v.job == J_PRIEST ? 20 : 0) + imin(ageYears(v), 50) + (v.house ? imin(20, housePrestige(v.house - 1) / 5) : 0) +
+            rndi(10);
+    if (s > bs) { bs = s; best = i; }
+  }
+  return best;
+}
+
+static void clergyVsRuler(int k) {
+  Tribe& T = W.t[k];
+  uint8_t& strife = W.ch.strife[k];
+  const Villager* L = ruler(k);
+  bool piousRuler = T.trait == TR_PIOUS || (L && hasPers(*L, PT_PIOUS));
+  if (T.era < 2 || !L || piousRuler || W.ch.clergy[k] < 55) { strife = (uint8_t)imax(0, strife - 2); return; }
+  if (strife < 250) strife++;
+  if (strife < 36 || !chance(80)) return;
+  char nm[12]; villagerName(*L, nm);
+  bool yields = hasPers(*L, PT_PATIENT) || hasPers(*L, PT_CALCULATED) || hasPers(*L, PT_CHARMING) ||
+                hasPers(*L, PT_EMPATHIC) || hasPers(*L, PT_NURTURING) || hasPers(*L, PT_OPTIMIST);
+  bool defiant = hasPers(*L, PT_QUARREL) || hasPers(*L, PT_IMPATIENT) || hasPers(*L, PT_RECKLESS) ||
+                 hasPers(*L, PT_SOCIOPATH) || hasPers(*L, PT_GREEDY) || hasPers(*L, PT_DEVIOUS);
+  int give = 35 + (yields ? 35 : 0) - (defiant ? 30 : 0);
+  strife = 0;
+  if (rndi(100) < give) {  // the ruler bows to the priests
+    T.trait = TR_PIOUS;
+    W.ch.clergy[k] = (uint8_t)imin(100, W.ch.clergy[k] + 5);
+    chronicle(k, L->x, L->y, "%s %s bows to the priests", rulerTitle(k), nm);
+    return;
+  }
+  int cand = W.ch.clergy[k] >= 75 && chance(500) ? piousCandidate(k) : -1;
+  if (cand >= 0) {  // the priests have had enough: a pious successor is crowned
+    if (L->house) W.houses[L->house - 1].honor = (uint8_t)imax(0, W.houses[L->house - 1].honor - 10);
+    milestone(k, T.cx, T.cy, "Priests of %s depose %s", T.name, nm);
+    T.leader = 0;
+    enthrone(k, cand, false);
+    T.trait = TR_PIOUS;
+    T.happiness = (uint8_t)imax(0, T.happiness - 5);
+    return;
+  }
+  // the ruler strikes first: the temple's gold goes to the treasury
+  int took = W.ch.coffers[k] * 2 / 3;
+  T.gold = (uint16_t)imin(60000, T.gold + took);
+  W.ch.coffers[k] -= took;
+  W.ch.clergy[k] = (uint8_t)imax(0, W.ch.clergy[k] - 25);
+  T.devotion = (uint8_t)imax(0, T.devotion - 10);
+  T.happiness = (uint8_t)imax(0, T.happiness - 6);
+  chronicle(k, L->x, L->y, "%s %s seizes the temple gold", rulerTitle(k), nm);
+}
+
+// ---- holy war: a zealous town marches to win its spirit's holy site from a town of another faith
+static void holyWarDaily(int k) {
+  Tribe& T = W.t[k];
+  uint8_t& war = W.ch.holyWar[k];
+  int d = T.deity % DE_COUNT;
+  if (war) {
+    int p = war - 1;
+    if (W.ch.warDays[k] < 255) W.ch.warDays[k]++;
+    if (!isTown(p)) { war = 0; return; }
+    if (sameRealm(k, p)) {  // they bent the knee: the site is ours
+      milestone(k, T.cx, T.cy, "%s wins the %s", T.name, siteName(d));
+      T.devotion = (uint8_t)imin(100, T.devotion + 10);
+      W.ch.clergy[k] = (uint8_t)imin(100, W.ch.clergy[k] + 10);
+      if (W.t[p].deity != T.deity && chance(500)) {
+        W.t[p].deity = T.deity; W.t[p].devotion = 30;
+        chronicle(p, W.t[p].cx, W.t[p].cy, "%s is made to worship the %s", W.t[p].name, deityName(T.deity));
+      }
+      war = 0;
+      return;
+    }
+    if (W.ch.warDays[k] >= DAYS_PER_YEAR * 2 || T.devotion < 60 || T.liege || W.truce[p]) {
+      chronicle(k, T.cx, T.cy, "%s's holy war peters out", T.name);
+      relAdd(k, p, 10);
+      war = 0;
+    }
+    return;
+  }
+  if (!zealous(k) || T.era < 3 || T.liege || W.hunted || T.food < T.pop * 2 || jobCount(k, J_SOLDIER) < 3 || !chance(30)) return;
+  int h = s_holder[d];
+  if (h < 0 || sameRealm(k, h) || W.t[h].deity == T.deity || W.rel[k][h] >= 40 || W.truce[h]) return;  // (not for close friends)
+  war = h + 1;
+  W.ch.warDays[k] = 0;
+  relAdd(k, h, -30);
+  milestone(k, T.cx, T.cy, "%s declares holy war on %s", T.name, W.t[h].name);
+  sfx(SFX_THUNDER);
+}
 
 static void religionDaily(int k) {
   Tribe& T = W.t[k];
+  uint16_t& coffers = W.ch.coffers[k];
+  uint8_t& clergy = W.ch.clergy[k];
+  int d = T.deity % DE_COUNT;
   int priests = jobCount(k, J_PRIEST);
-  bool temple = tribeHas(k, B_TEMPLE);
-  // devotion settles around 30% on its own; priests, temples and pious chiefs raise it
-  int d = T.devotion + priests * 2 + (temple ? 1 : 0) + (T.trait == TR_PIOUS ? 2 : 0) + (T.devotion < 30 ? 1 : -1);
-  if (T.outbreak || T.famine) d += 1;  // hard times turn people to prayer
-  T.devotion = (uint8_t)iclamp(d, 0, 100);
+  bool temple = tribeHas(k, B_TEMPLE);  // (a cathedral is a temple too)
+  bool cathedral = tribeHas(k, B_CATHEDRAL);
+  const Villager* L = ruler(k);
+  bool piousRuler = T.trait == TR_PIOUS || (L && hasPers(*L, PT_PIOUS));
+  bool wasZealous = zealous(k);
+  int h = s_holder[d];
+  bool holdsSite = h >= 0 && sameRealm(h, k);
+  // devotion drifts toward what the town's priests, temples, ruler and troubles make of it (no longer pinned at
+  // 100%): comfort, vice and a crooked clergy cool it
+  int tgt = 22 + imin(30, priests * 6) + (temple ? 8 : 0) + (cathedral ? 12 : 0) + (piousRuler ? 10 : 0) +
+            ((T.outbreak || T.famine) ? 10 : 0) + (holdsSite ? 10 : 0) + imin(8, (int)s_piousN[k]) + clergy / 10 -
+            (T.era >= 4 ? 6 : 0) - ((s_venue[k] & VN_BROTHEL) ? 6 : 0) - T.corruption / 10;
+  tgt = iclamp(tgt, 5, 95);
+  s_devTarget[k] = (uint8_t)tgt;
+  if (T.devotion < tgt) T.devotion++;
+  else if (T.devotion > tgt && rndi(2)) T.devotion--;
   // devout tribes with priests feed the god's faith
-  if (priests && chance(150 + T.devotion * 6) && W.faith < FAITH_MAX) W.faith++;
-  // holy day
+  if (priests && chance(150 + T.devotion * 6) && W.faith < faithMax()) W.faith++;
+  // the tithe: a share of the treasury goes to the temple
+  if (temple && T.gold) {
+    int t = T.pop * T.devotion / 1400 + (rndi(1400) < (T.pop * T.devotion) % 1400 ? 1 : 0);
+    t = imin(t, (int)T.gold);
+    T.gold -= t;
+    coffers = (uint16_t)imin(60000, coffers + t);
+  }
+  // the priests' sway: devotion, numbers, a cathedral, and a fat purse
+  int ct = (temple ? T.devotion / 2 : T.devotion / 4) + imin(20, priests * 4) + (cathedral ? 10 : 0) + imin(20, coffers / 100);
+  if (clergy < ct) clergy++;
+  else if (clergy > ct) clergy--;
+  // the church feeds the hungry
+  if (T.famine && coffers >= 10 && rndi(3) == 0) {
+    int give = imin((int)coffers, T.pop / 2 + 5);
+    coffers -= give;
+    T.food += give * 2;
+    clergy = (uint8_t)imin(100, clergy + 1);
+    if (chance(300)) chronicle(k, T.cx, T.cy, "The temple of %s feeds the hungry", T.name);
+  }
+  // holy day: the church pays for the festival if it can
   if (curSeason() == holySeason(T.deity) && dayOfSeason() == 2 && T.devotion >= 20) {
+    if (T.food >= T.pop * 4) {
+      int cost = T.pop * (1 + T.era) / 4 + T.era * 4, pay = imin((int)coffers, cost / 2);  // half: the treasury pays the rest
+      coffers -= pay;
+      T.gold = (uint16_t)imin(60000, T.gold + pay);
+    }
     int r = celebrate(k, false);
     if (r) T.devotion = imin(100, T.devotion + 5);
     if (r == 2) chronicle(k, T.cx, T.cy, "%s celebrates the %s festival", T.name, deityName(T.deity));
@@ -3557,11 +3887,36 @@ static void religionDaily(int k) {
       Tribe& P = W.t[p];
       if (p == k || !isTown(p) || P.deity == T.deity || W.rel[k][p] < 40 || P.devotion < T.devotion + 25) continue;
       T.deity = P.deity; T.devotion = 30;
+      W.ch.holyWar[k] = 0;  // a new faith, a new cause
       relAdd(k, p, 5);
       chronicle(k, T.cx, T.cy, "%s now worships the %s, like %s", T.name, deityName(T.deity), P.name);
       break;
     }
   }
+  clergyVsRuler(k);
+  // zeal: the devout lose patience with sin and with other faiths
+  if (!W.ch.zeal[k] && T.devotion >= 75 && clergy >= 50) W.ch.zeal[k] = 1;
+  else if (W.ch.zeal[k] && (T.devotion < 68 || clergy < 44)) {
+    W.ch.zeal[k] = 0;
+    chronicle(k, T.cx, T.cy, "The zeal of %s cools", T.name);
+  }
+  bool zeal = zealous(k);
+  if (zeal && !wasZealous) chronicle(k, T.cx, T.cy, "%s burns with zeal for the %s", T.name, deityName(T.deity));
+  if (zeal) {
+    if ((s_venue[k] & VN_BROTHEL) && chance(60))
+      for (int i = 0; i < MAX_BUILDINGS; i++)
+        if (W.b[i].tribe == k && W.b[i].type == B_BROTHEL && W.b[i].progress >= 100) {
+          removeBuilding(i);
+          clergy = (uint8_t)imin(100, clergy + 3);
+          chronicle(k, T.cx, T.cy, "Priests of %s close the brothel", T.name);
+          break;
+        }
+    for (int p = 0; p < MAX_TRIBES; p++)
+      if (p != k && isTown(p) && W.t[p].deity != T.deity && W.rel[k][p] < 40 && W.rel[k][p] > -60 && rndi(4) == 0)
+        relAdd(k, p, -1);
+  }
+  holyWarDaily(k);
+  pilgrimageDaily(k);
 }
 
 // daily effects of the tribe's personalities
@@ -3629,7 +3984,7 @@ static void personalityDaily(int k) {
   int bond = members > 1 ? iclamp(chiefBond * 2 / (members - 1), -6, 6) : 0;
   g_persHappy[k] = iclamp(mood, -8, 10) + bond;
   g_persKnow[k] = curious;
-  if (pious && rndi(2)) T.devotion = imin(100, T.devotion + (pious + 1) / 2);
+  s_piousN[k] = (uint8_t)imin(255, pious);  // they raise where the town's devotion settles
 }
 
 // singles pair up with the most compatible partner in their tribe; couples split when one moves away
@@ -3989,7 +4344,10 @@ static void cityMetrics(int k) {
   int perTile = townLand[k] ? T.pop * 100 / imax(20, (int)townLand[k]) : 0;
   s_dens[k] = (uint8_t)imin(255, perTile * T.pop / 40);
 }
-void cityMetricsAll() { for (int k = 0; k < MAX_TRIBES; k++) if (isTown(k)) cityMetrics(k); }
+void cityMetricsAll() {
+  for (int k = 0; k < MAX_TRIBES; k++) if (isTown(k)) cityMetrics(k);
+  refreshHolders();
+}
 static void cityLifeDaily(int k) {
   Tribe& T = W.t[k];
   int pop = imax(1, T.pop);
@@ -4522,7 +4880,8 @@ static void resolveAmbush(int bi) {
       chronicle(band, t.x, t.y, "Bandits killed %s of %s", tn, W.t[t.tribe].name);
       killVillager(ti, "bandits");
     } else {
-      chronicle(band, t.x, t.y, loot ? "%s's caravan robbed by bandits" : "%s robbed by bandits", loot ? W.t[t.tribe].name : tn);
+      if (t.state == S_PILGRIM) chronicle(band, t.x, t.y, "Bandits rob pilgrims of %s", W.t[t.tribe].name);
+      else chronicle(band, t.x, t.y, loot ? "%s's caravan robbed by bandits" : "%s robbed by bandits", loot ? W.t[t.tribe].name : tn);
       if (t.state == S_TRADE_GO) { t.state = S_TRADE_BACK; goTo(t, W.t[t.tribe].cx, W.t[t.tribe].cy); }
     }
   }
@@ -5097,7 +5456,8 @@ static void banditTick(int k) {
     if (T.liege == t.tribe + 1) continue;  // they've paid to be left alone
     bool transport = t.state == S_MIGRATE && (t.flags & VF_JAILED);
     bool caravan = (t.state == S_TRADE_GO || t.state == S_TRADE_BACK) && t.carryAmt;
-    if (!transport && !caravan) continue;
+    bool pilgrim = t.state == S_PILGRIM && t.task != 1 && t.purse >= 8;
+    if (!transport && !caravan && !pilgrim) continue;
     int d = cheb(t.x, t.y, T.cx, T.cy);
     if (d > 30) continue;
     // a guarded wagon is a hard nut: only a big band tries it
@@ -5106,7 +5466,7 @@ static void banditTick(int k) {
     int raiders = 0;
     for (int b = 0; b < MAX_VILLAGERS; b++) raiders += W.v[b].alive && W.v[b].tribe == k && W.v[b].job == J_BANDIT;
     if (guards && raiders < guards * 2 + 2) continue;
-    int s = (transport ? 60 : t.carryAmt * goodValue(t.carry)) + (highStatus(t) ? 20 : 0) + 30 - d - guards * 15;
+    int s = (transport ? 60 : (pilgrim ? t.purse / 2 : t.carryAmt * goodValue(t.carry))) + (highStatus(t) ? 20 : 0) + 30 - d - guards * 15;
     if (s > bs) { bs = s; best = i; }
   }
   int sent = 0, want = 3;
@@ -5971,6 +6331,7 @@ static void wolvesDaily() {
 }
 
 static void dailyUpdate() {
+  refreshHolders();
   int season = curSeason();
   bool seasonStart = curDay() % DAYS_PER_SEASON == 0;
   if (seasonStart && season == WINTER) {
@@ -5994,7 +6355,7 @@ static void dailyUpdate() {
         if (W.t[k].alive && hasTech(W.t[k], TC_MYSTICISM) && rndi(2))
           chronicle(k, W.t[k].cx, W.t[k].cy, "The seers of %s foretold it", W.t[k].name);
   }
-  if (W.faith < FAITH_MAX) W.faith++;
+  if (W.faith < faithMax()) W.faith++;
   // weather: every fourth year is wet and stormy
   if (!W.rainTicks && chance((season == SUMMER ? 70 : 170) * (stormYear() ? 2 : 1))) W.rainTicks = 250 + rndi(650);
   if (!W.stormTicks && rndi(1000 * SEASON_SCALE) < (stormYear() ? (season == SUMMER ? 150 : 250) : 20)) {
@@ -6258,7 +6619,8 @@ const uint8_t godPowerCost[GP_COUNT] = {2, 3, 2, 1, 1, 2, 4, 6};
 
 bool godPower(int p, int tx, int ty, char* msg, int n) {
   if (!inMap(tx, ty)) { snprintf(msg, n, "Off the map"); return false; }
-  if (W.faith < godPowerCost[p]) { snprintf(msg, n, "Not enough faith"); return false; }
+  int cost = godPowerCostAt(p, tx, ty);
+  if (W.faith < cost) { snprintf(msg, n, "Not enough faith"); return false; }
   int k = findTribeAt(tx, ty);
   switch (p) {
     case GP_RAIN:
@@ -6378,7 +6740,7 @@ bool godPower(int p, int tx, int ty, char* msg, int n) {
     else if (q == k) dd = (p == GP_BLESS || p == GP_HEAL || p == GP_GROW) ? 10 : ((p == GP_BOLT || p == GP_PLAGUE) ? -8 : 0);
     W.t[q].devotion = (uint8_t)iclamp(W.t[q].devotion + dd, 0, 100);
   }
-  W.faith -= godPowerCost[p];
+  W.faith -= cost;
   if (!msg[0]) snprintf(msg, n, "%s!", godPowerName[p]);
   return true;
 }

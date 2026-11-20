@@ -182,6 +182,17 @@ constexpr size_t v15Size() {
           alignof(World) - 1) / alignof(World) * alignof(World);
 }
 static_assert(v15Size() == 73380, "a v15 save (the last with 300 villagers) is 73380 bytes");
+// v16 -> v17: the church was added at the end, so a v16 save is the start of today's world
+static_assert(offsetof(World, ch) == 81980, "a v16 save is 81980 bytes: the church starts right after it");
+static bool migrateV16(File& f) {
+  const size_t n = offsetof(World, ch);
+  if ((size_t)f.size() != n) { Serial.printf("v16 save size %u, expected %u\n", (unsigned)f.size(), (unsigned)n); return false; }
+  f.seek(0);
+  if (f.read((uint8_t*)&W, n) != n) return false;
+  memset((uint8_t*)&W + n, 0, sizeof(W) - n);
+  Serial.printf("migrated save v16 -> v%u (the church)\n", (unsigned)WORLD_VERSION);
+  return true;
+}
 static bool migrateV300(File& f, int ver) {
   const size_t fromT = offsetof(World, t);
   size_t tail = ver == 13 ? offsetof(World, dynasty) + sizeof(W.dynasty) - fromT
@@ -262,7 +273,7 @@ bool loadWorld() {
   f.read((uint8_t*)hdr, sizeof(hdr));
   if (hdr[0] == WORLD_MAGIC && hdr[1] >= 6 && hdr[1] < WORLD_VERSION) {
     int ver = (int)hdr[1];
-    bool ok = ver == 6 ? migrateV6(f) : (ver >= 13 ? migrateV300(f, ver) : migrateOld(f, ver));
+    bool ok = ver == 6 ? migrateV6(f) : (ver == 16 ? migrateV16(f) : (ver >= 13 ? migrateV300(f, ver) : migrateOld(f, ver)));
     f.close();
     if (!ok) {  // never lose an island: keep the old save aside before a new one is made
       LittleFS.remove("/world.bak");
@@ -275,6 +286,7 @@ bool loadWorld() {
     if (ver <= 10) youngTraits();      // upbringing
     if (ver <= 12) foundRulingHouses();  // families & dynasties
     if (ver <= 13) seedMilestones();     // history
+    if (ver <= 16) placeHolySites();     // the church: each spirit's holy site
     W.version = WORLD_VERSION;
     return true;
   }

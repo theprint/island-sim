@@ -140,5 +140,6 @@ void generateWorld(uint32_t seed) {
   }
   free(mark);
   free(q);
+  placeHolySites();
   chronicle(-1, MAP_W / 2, MAP_H / 2, "The island wakes. %d tribes", nSites);
 }

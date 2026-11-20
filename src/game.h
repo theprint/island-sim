@@ -77,7 +77,9 @@ enum BType : uint8_t { B_NONE, B_CENTER, B_TENT, B_HUT, B_HOUSE, B_STORE, B_WELL
                        // water: towers (buckets for fires), the aqueduct (running water) and sewers (plumbing)
                        B_WATERTOWER, B_AQUEDUCT, B_SEWER,
                        // entertainment
-                       B_DANCEHALL, B_PIT, B_THEATRE, B_BROTHEL, B_ARENA, B_COUNT };
+                       B_DANCEHALL, B_PIT, B_THEATRE, B_BROTHEL, B_ARENA,
+                       // the church: a city's temple, rebuilt in glory with the church's own gold
+                       B_CATHEDRAL, B_COUNT };
 #define JAIL_CELLS 6
 #define DUNGEON_CELLS 20
 struct Building {
@@ -92,7 +94,7 @@ struct Building {
 inline bool isStoneB(uint8_t t) {
   return t == B_CENTER || t == B_HOUSE || t == B_WELL || t == B_TEMPLE || t == B_TOWER || t == B_HOSPITAL ||
          t == B_BARRACKS || t == B_BATHHOUSE || t == B_JAIL || t == B_DUNGEON || t == B_GUARDHOUSE ||
-         t == B_WATERTOWER || t == B_AQUEDUCT || t == B_SEWER || t == B_THEATRE || t == B_ARENA;
+         t == B_WATERTOWER || t == B_AQUEDUCT || t == B_SEWER || t == B_THEATRE || t == B_ARENA || t == B_CATHEDRAL;
 }
 // city life, recomputed daily (not saved): clean water 0..100 %, people per 10 tiles of town, entertainment cheer
 int waterOf(int k);
@@ -112,6 +114,7 @@ enum VState : uint8_t { S_IDLE, S_TOWORK, S_WORK, S_DELIVER, S_GOHOME, S_SLEEP, 
                         S_AMBUSH,   // bandit closing in on a traveller (aux = villager)
                         S_ESCORT,   // guarding a traveller (aux = villager)
                         S_ATSEA,    // out on a fishing boat (hidden; the boat carries them)
+                        S_PILGRIM,  // on pilgrimage (aux = the spirit whose holy site; task 0 going, 1 praying, 2 home)
                         S_COUNT };
 #define EDU_EDUCATED 40   // edu points a child needs to grow up "educated"
 enum Res : uint8_t { R_NONE, R_FOOD, R_WOOD, R_STONE, R_FISH, R_PELT, R_GRAIN, R_VEG, R_FRUIT, R_ALE, R_WINE, R_BARLEY,
@@ -283,8 +286,8 @@ struct House {
 };
 
 #define WORLD_MAGIC 0x4D575244u
-#define WORLD_VERSION 16u
-#define FAITH_MAX 20
+#define WORLD_VERSION 17u
+#define FAITH_MAX 20   // the god's faith limit, +5 for each cathedral on the island (see faithMax)
 
 struct World {
   uint32_t magic, version, seed, rng;
@@ -317,6 +320,18 @@ struct World {
   uint8_t golden[MAX_TRIBES];   // 1: a flourishing city in its golden age
   uint8_t plague[MAX_TRIBES];   // 1: this town's outbreak is a great plague
   uint8_t spare[25];            // reserved (zero): room for small additions without a migration
+  // ---- v17: the church
+  struct alignas(4) Church {
+    uint16_t coffers[MAX_TRIBES];   // the temple's own treasury: tithes and offerings
+    uint8_t clergy[MAX_TRIBES];     // 0..100: the priests' sway over the town
+    uint8_t strife[MAX_TRIBES];     // days the clergy and an impious ruler have been at odds
+    uint8_t holyWar[MAX_TRIBES];    // town + 1 this one has declared a holy war on
+    uint8_t warDays[MAX_TRIBES];    // how long that holy war has gone on
+    uint8_t pilgrimCd[MAX_TRIBES];  // days until the town sends pilgrims again
+    uint8_t siteX[DE_COUNT], siteY[DE_COUNT];  // each spirit's holy site (255 = none on this island)
+    uint8_t zeal[MAX_TRIBES];       // 1: the town burns with zeal (on at 75% devotion and a strong clergy, off below ~68%)
+    uint8_t spare[13];
+  } ch;
 };
 extern World W;
 inline bool houseAlive(int h) { return h >= 0 && h < MAX_HOUSES && W.houses[h].name[0]; }
@@ -383,6 +398,15 @@ void tribeCounts();
 void chronicle(int tribe, int x, int y, const char* fmt, ...);
 void milestone(int tribe, int x, int y, const char* fmt, ...);  // a chronicle entry the History screen keeps
 int  findTribeAt(int tx, int ty);   // owner or nearest center within range, -1 none
+
+// ---- the church (sim.cpp)
+void placeHolySites();                 // a new island, or a save from before v17
+int holySiteAt(int x, int y);          // the spirit whose holy site is here, or -1
+const char* siteName(int deity);       // "Storm Peak" ...
+int siteHolder(int deity);             // the town whose lands hold that site (-1 none); refreshed daily
+bool zealous(int k);                   // devout, with the priests in charge: intolerant, and ready for holy war
+int faithMax();                        // the god's faith limit: 20, +5 for each cathedral (at most 40)
+int godPowerCostAt(int p, int tx, int ty);  // powers cast at a holy site cost half
 
 // god powers
 enum GodPower { GP_RAIN, GP_BLESS, GP_HEAL, GP_BOLT, GP_GROW, GP_PLAGUE, GP_EXODUS, GP_SETTLE, GP_COUNT };
