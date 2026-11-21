@@ -670,7 +670,14 @@ static void drawTribeDetail(Canvas& c) {
       snprintf(b, sizeof(b), "  HOLY WAR on %s", W.t[W.ch.holyWar[k] - 1].name);
       cvText(c, cx, y, b, RGB565(240, 110, 100));
     } else if (zealous(k)) cx = cvText(c, cx, y, "  ZEALOUS", RGB565(255, 170, 80));
-    if (!W.ch.holyWar[k] && hs == k) { snprintf(b, sizeof(b), "  Holds the %s", siteName(T.deity)); cvText(c, cx, y, b, RGB565(255, 214, 90)); }
+    if (!W.ch.holyWar[k] && hs == k) {
+      snprintf(b, sizeof(b), "  Holds the %s", siteName(T.deity));
+      cx = cvText(c, cx, y, b, RGB565(255, 214, 90));
+    }
+    if (orderOf(k) >= 0) {
+      snprintf(b, sizeof(b), "  %s", orderName(orderOf(k)));
+      if (cx + textWidth(b) <= SCREEN_W - 4) cvText(c, cx, y, b, RGB565(200, 170, 120));
+    }
     y += 10;
   }
   // (happiness is on the heart in the header)

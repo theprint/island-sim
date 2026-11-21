@@ -58,7 +58,7 @@ const char* jobName(uint8_t job) {
                                          "Hunter", "Gatherer", "Trader", "Elder", "Child",
                                          "Doctor", "Surgeon", "Teacher", "Priest", "Herder", "Smith",
                                          "Soldier", "Scholar", "Guard", "Jailor", "Bandit", "Miller", "Baker", "Brewer",
-                                         "Innkeeper", "Forester"};
+                                         "Innkeeper", "Forester", "Monk"};
   return job < J_COUNT ? n[job] : "?";
 }
 const char* eraName(uint8_t era) {
@@ -76,7 +76,7 @@ const char* buildingName(uint8_t type) {
                                          "Jail", "Dungeon", "Guardhouse", "Hideout", "Granary", "Windmill", "Bakery",
                                          "Brewery", "Winery", "Tavern", "Orchard", "Mine", "Water tower",
                                          "Aqueduct", "Sewers", "Dance hall", "Fight pit", "Theatre", "Brothel",
-                                         "Arena", "Cathedral"};
+                                         "Arena", "Cathedral", "Monastery"};
   return type < B_COUNT ? n[type] : "?";
 }
 
@@ -174,6 +174,11 @@ void villagerActivity(const Villager& v, char* out, int n) {
       return;
     case S_DUEL: snprintf(out, n, "Trial by combat!"); return;
     case S_PILGRIM:
+      if (v.aux >= DE_COUNT) {  // a missionary
+        const char* town = v.aux - DE_COUNT < MAX_TRIBES ? W.t[v.aux - DE_COUNT].name : "?";
+        snprintf(out, n, v.task == 0 ? "Off to preach in %s" : (v.task == 1 ? "Preaching in %s" : "Home from %s"), town);
+        return;
+      }
       snprintf(out, n, v.task == 0 ? "On pilgrimage to the %s" : (v.task == 1 ? "Praying at the %s" : "Home from the %s"),
                siteName(v.aux % DE_COUNT));
       return;
@@ -265,6 +270,16 @@ void villagerActivity(const Villager& v, char* out, int n) {
     case J_PRIEST: snprintf(out, n, going ? "Off to the temple" : "Leading the prayers"); return;
     case J_HERDER: snprintf(out, n, going ? "Off to the pasture" : "Tending the sheep"); return;
     case J_SMITH: snprintf(out, n, going ? "Off to the forge" : "Forging tools"); return;
+    case J_MONK: {
+      int o = orderOf(v.tribe);
+      if (o == DE_SUN && v.task == 1) { snprintf(out, n, going ? "Visiting the sick" : "Nursing the sick"); return; }
+      if (o == DE_FOREST && v.task == 0) { snprintf(out, n, going ? "Off to the woods" : "Planting saplings"); return; }
+      if (o == DE_STORM && v.task == TASK_HUNTWOLF) { snprintf(out, n, "Hunting a wolf"); return; }
+      static const char* const at[DE_COUNT] = {"Brewing herbal cures", "Praying for sailors", "Tending the herb garden",
+                                               "Drilling with staves", "Copying old books", "Carving stone"};
+      snprintf(out, n, going ? "Off to the monastery" : (o >= 0 ? at[o] : "Praying"));
+      return;
+    }
     case J_CHILD: snprintf(out, n, "Playing"); return;
     default: snprintf(out, n, "Thinking"); return;
   }

@@ -335,10 +335,11 @@ static void printStats() {
       for (int i = 0; i < MAX_VILLAGERS; i++) pil += W.v[i].alive && W.v[i].tribe == k && W.v[i].state == S_PILGRIM;
       int hw = W.ch.holyWar[k] - 1, hs = siteHolder(T.deity);
       Serial.printf("    church coffers %u clergy %d strife %d devotion %d zealous %d holywar %s (%d days) pilgrims out %d next %d"
-                    " | %s held by %s\n",
+                    " | %s held by %s | order %s monks %d\n",
                     W.ch.coffers[k], W.ch.clergy[k], W.ch.strife[k], T.devotion, zealous(k),
                     hw >= 0 && W.t[hw].alive ? W.t[hw].name : "-", W.ch.warDays[k], pil, W.ch.pilgrimCd[k],
-                    siteName(T.deity), hs >= 0 ? W.t[hs].name : "nobody");
+                    siteName(T.deity), hs >= 0 ? W.t[hs].name : "nobody", orderOf(k) >= 0 ? orderName(orderOf(k)) : "-",
+                    jobs[J_MONK]);
     }
   }
   {
@@ -380,6 +381,14 @@ static void handleSerial() {
         if (!saveWorld()) { Serial.println("save failed, aborting"); break; }
         Serial.printf("BALANCE TEST %d days (world restored afterwards)\n", a);
         g_sdQuiet = true;  // none of this goes in the island's archive
+        if (strstr(line, "mix")) {  // b<days> mix: every town a different spirit (to see all the holy orders at work)
+          int d = strstr(line, "alt") ? 3 : 0;  // (alt: start at the Storm, so the cathedral towns get the other orders)
+          for (int k = 0; k < MAX_TRIBES; k++)
+            if (isTown(k)) { W.t[k].deity = d++ % DE_COUNT; W.t[k].devotion = 70; }
+          cityMetricsAll();
+          Serial.println("(mixed faiths: each town a different spirit)");
+          if (strstr(line, "orders")) testFoundOrders();  // b<days> mix orders: and every cathedral town gets its order now
+        }
         for (int dd = 0; dd < a; dd += DAYS_PER_SEASON) {
           simFastForwardDays(imin(DAYS_PER_SEASON, a - dd));
           printStats();

@@ -79,7 +79,9 @@ enum BType : uint8_t { B_NONE, B_CENTER, B_TENT, B_HUT, B_HOUSE, B_STORE, B_WELL
                        // entertainment
                        B_DANCEHALL, B_PIT, B_THEATRE, B_BROTHEL, B_ARENA,
                        // the church: a city's temple, rebuilt in glory with the church's own gold
-                       B_CATHEDRAL, B_COUNT };
+                       B_CATHEDRAL,
+                       B_MONASTERY,  // a holy order's house, out past the town (needs a cathedral)
+                       B_COUNT };
 #define JAIL_CELLS 6
 #define DUNGEON_CELLS 20
 struct Building {
@@ -106,7 +108,9 @@ void cityMetricsAll();  // (after loading a save)
 // ---------------------------------------------------------------- villagers
 enum Job : uint8_t { J_NONE, J_FARMER, J_WOOD, J_MINER, J_BUILDER, J_FISHER, J_HUNTER, J_GATHER, J_TRADER, J_ELDER, J_CHILD,
                      J_DOCTOR, J_SURGEON, J_TEACHER, J_PRIEST, J_HERDER, J_SMITH, J_SOLDIER, J_SCHOLAR,
-                     J_GUARD, J_JAILOR, J_BANDIT, J_MILLER, J_BAKER, J_BREWER, J_INNKEEPER, J_FORESTER, J_COUNT };
+                     J_GUARD, J_JAILOR, J_BANDIT, J_MILLER, J_BAKER, J_BREWER, J_INNKEEPER, J_FORESTER,
+                     J_MONK,  // a brother of the town's holy order: what they do depends on the spirit
+                     J_COUNT };
 enum VState : uint8_t { S_IDLE, S_TOWORK, S_WORK, S_DELIVER, S_GOHOME, S_SLEEP, S_WANDER, S_TRADE_GO, S_TRADE_BACK,
                         S_MIGRATE, S_RAID_GO, S_RAID_BACK, S_FESTIVAL, S_SCHOOL,
                         S_JAILED,   // in a cell or held captive (hidden; home = the jail / hideout)
@@ -329,8 +333,9 @@ struct World {
     uint8_t warDays[MAX_TRIBES];    // how long that holy war has gone on
     uint8_t pilgrimCd[MAX_TRIBES];  // days until the town sends pilgrims again
     uint8_t siteX[DE_COUNT], siteY[DE_COUNT];  // each spirit's holy site (255 = none on this island)
-    uint8_t zeal[MAX_TRIBES];       // 1: the town burns with zeal (on at 75% devotion and a strong clergy, off below ~68%)
-    uint8_t spare[13];
+    uint8_t zeal[MAX_TRIBES];       // 1: the town burns with zeal (on at 78% devotion and a strong clergy, off below 65%)
+    uint8_t steadfast[MAX_TRIBES];  // days a newly converted town holds to its new faith before it can be swayed again
+    uint8_t spare[6];
   } ch;
 };
 extern World W;
@@ -407,6 +412,9 @@ int siteHolder(int deity);             // the town whose lands hold that site (-
 bool zealous(int k);                   // devout, with the priests in charge: intolerant, and ready for holy war
 int faithMax();                        // the god's faith limit: 20, +5 for each cathedral (at most 40)
 int godPowerCostAt(int p, int tx, int ty);  // powers cast at a holy site cost half
+int orderOf(int k);                    // the spirit whose holy order keeps a monastery in this town, or -1
+void testFoundOrders();                // balance tests only: every town with a cathedral founds its order at once
+const char* orderName(int deity);      // "Storm Guard" ...
 
 // god powers
 enum GodPower { GP_RAIN, GP_BLESS, GP_HEAL, GP_BOLT, GP_GROW, GP_PLAGUE, GP_EXODUS, GP_SETTLE, GP_COUNT };

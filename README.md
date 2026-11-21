@@ -211,7 +211,8 @@ works, when you want to know.
     great city, a brothel and a crooked clergy.
   - **The church** collects a tithe from the treasury (more in a big, devout town). It pays for the holy-day
     festival, feeds the hungry in a famine, and in a devout city rebuilds the temple as a **cathedral** (500 of its
-    own gold). Each cathedral on the island raises your faith limit by 5 (up to 40).
+    own gold). Each cathedral on the island raises your faith limit by 5 (up to 40). A rich church (over 1,000
+    gold) spends a little every day on alms and good works.
   - **The clergy's sway** grows with devotion, priests, a cathedral and a full church purse. Strong priests under a
     ruler who isn't pious lead to strife. In time the ruler bows to the priests (and rules as a Pious leader),
     seizes the temple's gold, or, when the priests are strong enough, is deposed in favour of a pious successor.
@@ -225,6 +226,19 @@ works, when you want to know.
   - **Pilgrims**: a few times a year (most in the spirit's holy season, never in winter), a handful of the faithful
     walk with staffs to their spirit's site, leave an offering, pray and walk home. Bandits rob them, and a zealous
     town of another faith jeers them off its holy ground.
+  - **Holy orders**: a devout city with a cathedral founds an order (250 of the church's gold), whose **monastery**
+    stands out past the houses. Two to five **monks** in brown hoods live by its rule. Every monastery brews ale,
+    raises devotion and holds part of the church's silver, which raiders and bandits may carry off. What the monks
+    do follows the town's spirit:
+
+    | Spirit | Order | The monks |
+    |---|---|---|
+    | Sun | Dawn Brothers | nurse the sick like doctors, and blunt a great plague |
+    | Sea | Wavewalkers | walk to towns of other faiths to preach; a town whose faith runs low may convert (a zealous one drives them out) |
+    | Forest | Green Hermits | plant out thin woods and tend the orchards (more apples) |
+    | Storm | Storm Guard | armed: hunt wolves, keep watch, escort the town's pilgrims, ride out against outlaws and in holy wars |
+    | Moon | Moon Scribes | copy books: research and knowledge |
+    | Earth | Stonebrothers | help with the town's building works and repairs |
 - **Competition with a bias toward trade**: territories expand as villages grow. Overlapping borders and
   chopping on a neighbour's land hurt relations. Trade caravans exchange surpluses and improve relations a lot.
   Wolf pelts are a prized trade good (worth about five loads of anything else, six in autumn and winter).
@@ -589,7 +603,7 @@ pio run -e cyd -t upload
 ### Serial console (921600 baud)
 `s` stats (per tribe: jobs, specialists, ruler, filth, crime, cold, repairs, pelts, vassals, births and deaths,
 gold, corruption, infamy, cells, guards, jailors, bandits, hostages; island: wolves, sheep, storm, crown, and
-deaths by cause since boot) · `P` profile (time spent per part of the sim since the last `P`) · `g` chronicle · `f<days>` fast-forward · `b<days>` balance test (simulate, then restore) ·
+deaths by cause since boot) · `P` profile (time spent per part of the sim since the last `P`) · `g` chronicle · `f<days>` fast-forward · `b<days>` balance test (simulate, then restore; add `mix` to give every town a different spirit, `orders` to found every cathedral town's order at once, `alt` to shift the spirits) ·
 `L` reload last save · `a<n>` play sound n · `v<0-4>` volume · `u` UI state · `x<n>` speed · `w` save · `n` new island ·
 `t x y` tap · `l x y` long-press · `d x0 y0 x1 y1` drag · `p` screenshot · `r` raw touch log ·
 `c` show touch calibration · `k` recalibrate touch · `i` toggle display inversion · `o` look at a boat at sea (or a

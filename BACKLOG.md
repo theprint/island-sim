@@ -10,11 +10,8 @@ Ideas to consider later. Not prioritized.
 ## Culture
 - Townsfolk visibly going out at night to the dance hall, theatre or arena (the venues work, but nobody walks there).
 
-## Religion pack (phase 1 done: church and state, cathedrals, holy sites, pilgrims, holy wars)
-- **Phase 2, holy orders** (cities only, one per spirit, with monks as a new job): Sun healers (blunt plagues),
-  Storm warrior monks (guard pilgrims, hunt bandits, fight holy wars), Sea mariners (missionaries who convert),
-  Forest hermits (tend woods and orchards), Moon mystics (copy books, speed research), Earth builders (faster stone
-  work). A monastery brews and holds wealth, which tempts raiders. Maybe a *Raise a prophet* god power.
+## Religion pack (phases 1 and 2 done: church and state, cathedrals, holy sites, pilgrims, holy wars, holy orders)
+- Maybe a *Raise a prophet* god power (the god powers screen has room for 8; a 9th needs a new layout).
 - **Phase 3, heresy and cults**. Heresy grows from a rich or corrupt clergy, or a plague the priests couldn't stop,
   and can split a faith into a sect (tolerated, persecuted, or breaking away as a splinter group).
   Cults appear **on their own**, in low-devotion towns full of vice, led by Sly and Devious people. They work much

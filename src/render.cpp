@@ -262,6 +262,7 @@ static const char* const A_ARENA[] = {"...T....T...", "..gggggggg..", ".gGgGgGgG
 static const char* const A_CATHEDRAL[] = {"....YY....", "....kk....", "....TT....", "...cTTc...", "...cTTc...", "..cTTTTc..",
                                           ".cTTTTTTc.", "TTTTTTTTTT", "tttttttttt", "cGccooccGc", "cGcoffocGc",
                                           "cGccooccGc", "cGcckkccGc", "cccckkcccc", "LLLLLLLLLL"};
+static const char* const A_MONASTERY[] = {"......Y...", ".....ccc..", ".....cYc..", "..TTTcccT.", ".TTTTcccTT", "TTTTTTTTTT", "tttttttttt", "cGclcclcGc", "cGcccckkcc", "LLLLLLkkLL"};
 static const char* const A_SUNSTONE[] = {"....YYYY....", "...YooooY...", "....YYYY....", "............", "G..gG..Gg..G", "gG.gG..gG.Gg", "gG.gG..gG.Gg", "gG.gG..gG.Gg", "GG.GG..GG.GG", "............"};
 static const char* const A_SEASHRINE[] = {"...ll...", "..wwww..", ".wLLLLw.", ".wL..Lw.", ".wLuuLw.", ".wL..Lw.", "wwwwwwww",
                                           "LLLLLLLL"};
@@ -280,7 +281,7 @@ enum { S_TENT, S_HUT, S_HOUSE, S_STORE, S_WELL, S_WORKSHOP, S_MARKET, S_TEMPLE, 
        S_BARLEY, S_HOPS, S_TURNIP, S_CARROT, S_CABBAGE, S_BEET,
        S_GRANARY, S_MILL, S_BAKERY, S_BREWERY, S_WINERY, S_TAVERN, S_ORCHARD, S_MINE,
        S_WTOWER, S_AQUEDUCT, S_SEWER, S_DANCE, S_PIT, S_THEATRE, S_BROTHEL, S_ARENA,
-       S_CATHEDRAL, S_SITE0, S_SITE1, S_SITE2, S_SITE3, S_SITE4, S_SITE5, S_NUM };
+       S_CATHEDRAL, S_MONASTERY, S_SITE0, S_SITE1, S_SITE2, S_SITE3, S_SITE4, S_SITE5, S_NUM };
 static Spr spr[S_NUM];
 
 // ground tiles (8x8 index arrays)
@@ -393,7 +394,7 @@ void renderInit() {
   spr[S_WINERY] = MK(A_WINERY); spr[S_TAVERN] = MK(A_TAVERN); spr[S_ORCHARD] = MK(A_ORCHARD); spr[S_MINE] = MK(A_MINE);
   spr[S_WTOWER] = MK(A_WTOWER); spr[S_AQUEDUCT] = MK(A_AQUEDUCT); spr[S_SEWER] = MK(A_SEWER); spr[S_DANCE] = MK(A_DANCE);
   spr[S_PIT] = MK(A_PIT); spr[S_THEATRE] = MK(A_THEATRE); spr[S_BROTHEL] = MK(A_BROTHEL); spr[S_ARENA] = MK(A_ARENA);
-  spr[S_CATHEDRAL] = MK(A_CATHEDRAL);
+  spr[S_CATHEDRAL] = MK(A_CATHEDRAL); spr[S_MONASTERY] = MK(A_MONASTERY);
   spr[S_SITE0 + DE_SUN] = MK(A_SUNSTONE); spr[S_SITE0 + DE_SEA] = MK(A_SEASHRINE); spr[S_SITE0 + DE_FOREST] = MK(A_ELDERTREE);
   spr[S_SITE0 + DE_STORM] = MK(A_STORMPEAK); spr[S_SITE0 + DE_MOON] = MK(A_MOONPOOL); spr[S_SITE0 + DE_EARTH] = MK(A_DEEPCAVE);
   genGround();
@@ -726,6 +727,7 @@ static void drawBuilding(Canvas& c, const Building& b) {
     case B_BROTHEL: s = S_BROTHEL; break;
     case B_ARENA: s = S_ARENA; break;
     case B_CATHEDRAL: s = S_CATHEDRAL; break;
+    case B_MONASTERY: s = S_MONASTERY; break;
     case B_DOCK: {
       s = S_DOCK;
       // a little boat moored on the first neighbouring water tile, bobbing gently (unless it's out at sea)
@@ -841,11 +843,13 @@ static void drawVillagerAt(Canvas& c, const Villager& v, int wx, int wy, const u
     bool fem = v.flags & VF_FEMALE;
     bool raider = v.state == S_RAID_GO || v.state == S_RAID_BACK;
     bool outlaw = v.tribe < MAX_TRIBES && W.t[v.tribe].outlaw;
-    bool soldier = v.job == J_SOLDIER || (raider && v.aux2 == J_SOLDIER) || v.state == S_ESCORT || (v.job == J_GUARD && !outlaw);
+    bool monk = v.job == J_MONK || (v.state == S_ESCORT && v.aux2 == J_MONK);
+    bool soldier = v.job == J_SOLDIER || (raider && v.aux2 == J_SOLDIER) || v.state == S_ESCORT || (v.job == J_GUARD && !outlaw) ||
+                   (monk && orderOf(v.tribe) == DE_STORM);
     // head: soldiers and guards wear an iron cap, outlaws a dark hood, other raiders a red band
-    uint16_t hc = soldier ? p[P_LGREY] : (outlaw ? p[P_TRIBED] : (raider ? p[P_RED] : H));
+    uint16_t hc = monk ? p[P_DBROWN] : (soldier ? p[P_LGREY] : (outlaw ? p[P_TRIBED] : (raider ? p[P_RED] : H)));
     wpix(c, x0 + 1, y0, hc); wpix(c, x0 + 2, y0, hc);
-    if (outlaw) { wpix(c, x0, y0 + 1, hc); wpix(c, x0 + 3, y0 + 1, hc); }
+    if (outlaw || monk) { wpix(c, x0, y0 + 1, hc); wpix(c, x0 + 3, y0 + 1, hc); }
     if (fem) { wpix(c, x0, y0 + 1, H); wpix(c, x0 + 3, y0 + 1, H); }
     wpix(c, x0 + 1, y0 + 1, S); wpix(c, x0 + 2, y0 + 1, S);
     // body
