@@ -103,6 +103,7 @@ int waterOf(int k);
 int densityOf(int k);
 int funOf(int k);
 bool goldenAge(int k);
+int reachOf(int k);
 void cityMetricsAll();  // (after loading a save)
 
 // ---------------------------------------------------------------- villagers
@@ -323,7 +324,9 @@ struct World {
   uint8_t truce[MAX_TRIBES];    // days no one may march on this town (after it threw off a lord)
   uint8_t golden[MAX_TRIBES];   // 1: a flourishing city in its golden age
   uint8_t plague[MAX_TRIBES];   // 1: this town's outbreak is a great plague
-  uint8_t spare[25];            // reserved (zero): room for small additions without a migration
+  uint8_t reach[MAX_TRIBES];    // territory radius around B_CENTER (6..14; 0 = init on load)
+  uint8_t reachCd[MAX_TRIBES];  // consecutive days pop has been too low to hold current reach
+  uint8_t spare[11];            // reserved (zero): room for small additions without a migration
   // ---- v17: the church
   struct alignas(4) Church {
     uint16_t coffers[MAX_TRIBES];   // the temple's own treasury: tithes and offerings
@@ -339,6 +342,7 @@ struct World {
   } ch;
 };
 extern World W;
+static_assert(sizeof(W.reach) + sizeof(W.reachCd) + sizeof(W.spare) == 25, "World spare size");
 inline bool houseAlive(int h) { return h >= 0 && h < MAX_HOUSES && W.houses[h].name[0]; }
 const Villager* parentOf(const Villager& c, bool mother);  // null if unknown, or the slot has been reused
 bool siblings(const Villager& a, const Villager& b);

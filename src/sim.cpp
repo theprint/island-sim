@@ -21,6 +21,58 @@ static int chooseBand(const Villager& v, bool mayFound);
 static const Villager* ruler(int k);
 static int celebrate(int k, bool grand);
 int foundTribe(int x, int y, int parent, int settlers, bool withCamp);
+static void recomputeTerritory(bool friction = true);
+#define REACH_MIN 6
+#define REACH_MAX 14
+#define REACH_SHRINK_DAYS DAYS_PER_SEASON
+static const uint8_t REACH_GROW[REACH_MAX - REACH_MIN + 1] = {0, 8, 10, 14, 18, 23, 28, 35, 42};
+static const uint8_t REACH_HOLD[REACH_MAX - REACH_MIN + 1] = {0, 5, 7, 10, 13, 17, 21, 26, 32};
+
+int reachOf(int k) {
+  if (!isTown(k)) return REACH_MIN;
+  int maxR = imin(REACH_MAX, REACH_MIN + W.t[k].era * 2);
+  int r = W.reach[k];
+  if (r < REACH_MIN || r > maxR) return maxR;
+  return r;
+}
+
+static void initReach() {
+  bool changed = false;
+  for (int k = 0; k < MAX_TRIBES; k++) {
+    if (!isTown(k)) { W.reach[k] = W.reachCd[k] = 0; continue; }
+    if (W.reach[k] >= REACH_MIN && W.reach[k] <= REACH_MAX) continue;
+    int maxR = imin(REACH_MAX, REACH_MIN + W.t[k].era * 2);
+    int r = REACH_MIN;
+    while (r < maxR && W.t[k].pop >= REACH_HOLD[r + 1 - REACH_MIN]) r++;
+    W.reach[k] = (uint8_t)r;
+    W.reachCd[k] = 0;
+    changed = true;
+  }
+  if (changed) recomputeTerritory(false);
+}
+
+static void updateReach() {
+  for (int k = 0; k < MAX_TRIBES; k++) {
+    if (!isTown(k)) { W.reach[k] = W.reachCd[k] = 0; continue; }
+    if (!W.t[k].settled) { W.reach[k] = REACH_MIN; W.reachCd[k] = 0; continue; }
+    int maxR = imin(REACH_MAX, REACH_MIN + W.t[k].era * 2);
+    int r = iclamp(W.reach[k] ? (int)W.reach[k] : maxR, REACH_MIN, maxR);
+    int pop = W.t[k].pop;
+    int grew = r;
+    while (grew < maxR && pop >= REACH_GROW[grew + 1 - REACH_MIN]) grew++;
+    if (grew > r) {
+      W.reach[k] = (uint8_t)grew;
+      W.reachCd[k] = 0;
+      continue;
+    }
+    if (r > REACH_MIN && pop < REACH_HOLD[r - REACH_MIN]) {
+      if (++W.reachCd[k] >= REACH_SHRINK_DAYS) { r--; W.reachCd[k] = 0; }
+    } else if (W.reachCd[k]) {
+      W.reachCd[k]--;
+    }
+    W.reach[k] = (uint8_t)r;
+  }
+}
 int spawnAnimal(int type, int x, int y);
 static int animalCount(int type);
 #define SHEEP_CAP 40  // the island's flocks, all told: wild game and wolves need room in the animal table too
@@ -1022,7 +1074,7 @@ static bool decideFarmer(Villager& v) {
     if (goFind(v, pSow, nullptr, 1800)) { startWork(v, 2, 25); return true; }
     int wanted = T.pop * 3 / 2 + 2;
     if (T.farms < wanted) {
-      PlaceCtx p = {v.tribe, T.cx, T.cy, 2, 7 + T.era * 2, false};
+      PlaceCtx p = {v.tribe, T.cx, T.cy, 2, reachOf(v.tribe) + 1, false};
       if (goFind(v, pTill, &p, 1800)) { startWork(v, 3, 50); return true; }
     }
   }
@@ -2510,6 +2562,7 @@ int foundTribe(int x, int y, int parent, int settlers, bool withCamp) {
   if (k < 0) return -1;
   W.dynasty[k] = 0;  // a new town in an old slot: no throne yet (nor the old town's truce, golden age or plague)
   W.truce[k] = W.golden[k] = W.plague[k] = 0;
+  W.reach[k] = REACH_MIN; W.reachCd[k] = 0;
   W.ch.coffers[k] = 0; W.ch.clergy[k] = W.ch.strife[k] = W.ch.holyWar[k] = W.ch.warDays[k] = 0;
   W.ch.pilgrimCd[k] = 24; W.ch.zeal[k] = W.ch.steadfast[k] = 0;
   for (int i = 0; i < MAX_TRIBES; i++) if (W.ch.holyWar[i] == k + 1) W.ch.holyWar[i] = 0;
@@ -2588,6 +2641,7 @@ static void settleTribe(int k) {
     chronicle(k, x, y, "The %s people make camp", T.name);
   if (tileOnScreen(x, y)) fxTile(FX_SPARKLE, x, y);
   if (curDay() > 0) sfx(SFX_TRIBE);
+  recomputeTerritory(false);
 }
 
 static void tribeDies(int k, bool quietly = false) {
@@ -2599,6 +2653,7 @@ static void tribeDies(int k, bool quietly = false) {
   T.alive = 0;
   T.liege = 0;
   T.outlaw = 0;
+  W.reach[k] = W.reachCd[k] = 0;
   W.dynasty[k] = 0;  // the throne goes with the town
   T.duelA = T.duelB = T.duelFor = 0;
   for (int i = 0; i < MAX_TRIBES; i++) {
@@ -2640,14 +2695,15 @@ int findTribeAt(int tx, int ty) {
   return bk;
 }
 
-static void recomputeTerritory() {
+static void recomputeTerritory(bool friction) {
   for (int i = 0; i < MAP_N; i++) W.tiles[i].meta &= ~7;
   static uint8_t contested[MAX_TRIBES][MAX_TRIBES];
   memset(contested, 0, sizeof(contested));
+  // Pass 1: standing town buildings always keep their immediate r=2 footprint
   for (int i = 0; i < MAX_BUILDINGS; i++) {
     const Building& b = W.b[i];
     if (!b.type || b.type == B_RUIN || b.tribe >= MAX_TRIBES || !isTown(b.tribe)) continue;  // outlaws hold no land
-    int r = b.type == B_CENTER ? 6 + W.t[b.tribe].era * 2 : 2;
+    const int r = 2;
     for (int y = b.y - r; y <= b.y + r; y++)
       for (int x = b.x - r; x <= b.x + r; x++) {
         if (!inMap(x, y)) continue;
@@ -2659,9 +2715,44 @@ static void recomputeTerritory() {
         else if (o != b.tribe + 1 && contested[b.tribe][o - 1] < 255) contested[b.tribe][o - 1]++;
       }
   }
-  for (int a = 0; a < MAX_TRIBES; a++)
-    for (int b = 0; b < MAX_TRIBES; b++)
-      if (contested[a][b] > 8 && rndi(2)) relAdd(a, b, -1);
+  // Pass 2: each town's Hall sphere of influence divides cleanly by closest Hall distance
+  int hr[MAX_TRIBES];
+  for (int k = 0; k < MAX_TRIBES; k++)
+    hr[k] = (isTown(k) && W.t[k].settled && W.t[k].centerB) ? reachOf(k) : 0;
+  for (int k = 0; k < MAX_TRIBES; k++) {
+    int r = hr[k];
+    if (!r) continue;
+    int cx = W.t[k].cx, cy = W.t[k].cy, r2 = r * r + r;
+    for (int y = cy - r; y <= cy + r; y++)
+      for (int x = cx - r; x <= cx + r; x++) {
+        if (!inMap(x, y)) continue;
+        int dx = x - cx, dy = y - cy;
+        int d2 = dx * dx + dy * dy;
+        if (d2 > r2) continue;
+        Tile& t = tileAt(x, y);
+        uint8_t o = t.meta & 7;
+        if (o && o != k + 1) {
+          if (contested[k][o - 1] < 255) contested[k][o - 1]++;
+          continue;
+        }
+        bool yield = false;
+        for (int q = 0; q < MAX_TRIBES; q++) {
+          if (q == k || !hr[q]) continue;
+          int qdx = x - W.t[q].cx, qdy = y - W.t[q].cy;
+          int qd2 = qdx * qdx + qdy * qdy;
+          if (qd2 <= hr[q] * hr[q] + hr[q]) {
+            if (q < k && contested[k][q] < 255) contested[k][q]++;
+            if (qd2 < d2 || (qd2 == d2 && q < k)) yield = true;
+          }
+        }
+        if (!yield && !o) t.meta |= k + 1;
+      }
+  }
+  if (friction) {
+    for (int a = 0; a < MAX_TRIBES; a++)
+      for (int b = a + 1; b < MAX_TRIBES; b++)
+        if ((int)contested[a][b] + (int)contested[b][a] > 8 && rndi(2)) relAdd(a, b, -1);
+  }
 }
 
 static void assignJobs(int k) {
@@ -2941,7 +3032,7 @@ static void chooseProject(int k) {
     W.b[upgrade].ntype = want; W.b[upgrade].progress = 0;
     T.project = upgrade + 1;
   } else {
-    int rmax = 4 + T.era * 2 + (T.pop > 25 ? 2 : 0);
+    int rmax = imax(4, reachOf(k) - 2) + (T.pop > 25 ? 2 : 0);
     int s = want == B_DOCK ? findDockSite(k, rmax + 4)
           : (want == B_MINE ? mineSite : (want == B_MONASTERY ? findBuildSite(k, 5, rmax + 4) : findBuildSite(k, 2, rmax)));
     if (s < 0) return;
@@ -2984,8 +3075,11 @@ static void checkEra(int k) {
 
 static bool pNewSite(int x, int y, void* c) {
   if (terr(x, y) != T_GRASS || tileAt(x, y).bld || owner(x, y)) return false;
-  for (int k = 0; k < MAX_TRIBES; k++)
-    if (W.t[k].alive && cheb(x, y, W.t[k].cx, W.t[k].cy) < 17) return false;
+  for (int k = 0; k < MAX_TRIBES; k++) {
+    if (!W.t[k].alive) continue;
+    int minD = isTown(k) ? 12 : 6;
+    if (cheb(x, y, W.t[k].cx, W.t[k].cy) < minD) return false;
+  }
   int good = 0;
   for (int yy = y - 3; yy <= y + 3; yy++)
     for (int xx = x - 3; xx <= x + 3; xx++) {
@@ -4534,6 +4628,7 @@ static void cityMetrics(int k) {
   s_dens[k] = (uint8_t)imin(255, perTile * T.pop / 40);
 }
 void cityMetricsAll() {
+  initReach();
   for (int k = 0; k < MAX_TRIBES; k++) if (isTown(k)) cityMetrics(k);
   refreshHolders();
   refreshOrders();
@@ -5819,6 +5914,7 @@ static bool turnOutlaw(int k, bool exodus) {
   char old[14]; memcpy(old, T.name, sizeof(old));
   for (int i = 0; i < MAX_BUILDINGS; i++) if (W.b[i].type && W.b[i].tribe == k) ruinBuilding(i);
   for (int i = 0; i < MAP_N; i++) if ((W.tiles[i].meta & 7) == k + 1) W.tiles[i].meta &= ~7;
+  W.reach[k] = W.reachCd[k] = 0;
   for (int i = 0; i < MAX_TRIBES; i++) if (W.t[i].liege == k + 1) W.t[i].liege = 0;
   if (W.crown == k + 1) W.crown = 0;
   T.outlaw = 1; T.settled = 1; T.liege = 0; T.project = 0; T.color = 7 + (bandCount() & 1); T.duelA = T.duelB = T.duelFor = 0;
@@ -5840,6 +5936,7 @@ static bool turnOutlaw(int k, bool exodus) {
   }
   if (exodus) chronicle(k, T.cx, T.cy, "The outcasts become the %s", T.name);
   else chronicle(k, T.cx, T.cy, "The last of %s turn outlaw", old);
+  recomputeTerritory(false);
   return true;
 }
 
@@ -6580,7 +6677,8 @@ static void dailyUpdate() {
   housesDaily();
   if (curDay() % DAYS_PER_SEASON == 0 || !W.histCount) histSample();
   bountyDaily();
-  recomputeTerritory();
+  updateReach();
+  recomputeTerritory(true);
   // relations drift toward mild friendliness
   for (int a = 0; a < MAX_TRIBES; a++)
     for (int b = a + 1; b < MAX_TRIBES; b++) {
@@ -6916,8 +7014,12 @@ bool godPower(int p, int tx, int ty, char* msg, int n) {
       break;
     case GP_SETTLE: {
       if (!passable(tx, ty) || terr(tx, ty) == T_MOUNTAIN) { snprintf(msg, n, "Pick open land"); return false; }
-      for (int q = 0; q < MAX_TRIBES; q++)
-        if (W.t[q].alive && cheb(tx, ty, W.t[q].cx, W.t[q].cy) < 12) { snprintf(msg, n, "Too close to a village"); return false; }
+      if (owner(tx, ty)) { snprintf(msg, n, "Inside another border"); return false; }
+      for (int q = 0; q < MAX_TRIBES; q++) {
+        if (!W.t[q].alive) continue;
+        int minD = isTown(q) ? 10 : 6;
+        if (cheb(tx, ty, W.t[q].cx, W.t[q].cy) < minD) { snprintf(msg, n, "Too close to a village"); return false; }
+      }
       if (countAlive() > MAX_VILLAGERS - 6) { snprintf(msg, n, "The island is full"); return false; }
       int nk = foundTribe(tx, ty, 255, 5, true);
       if (nk < 0) { snprintf(msg, n, "No room for a new tribe"); return false; }

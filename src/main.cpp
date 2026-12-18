@@ -274,8 +274,8 @@ static void printStats() {
     if (!T.alive) continue;
     int jobs[J_COUNT] = {0};
     for (int i = 0; i < MAX_VILLAGERS; i++) if (W.v[i].alive && W.v[i].tribe == k) jobs[W.v[i].job]++;
-    Serial.printf(" %-12s era %d pop %2d/%2d food %4d wood %4d stone %4d farms %2d know %4u happy %3d trades %u sick %d\n",
-                  T.name, T.era, T.pop, T.housing, T.food, T.wood, T.stone, T.farms, T.knowledge, T.happiness, T.trades, T.outbreak);
+    Serial.printf(" %-12s era %d pop %2d/%2d reach %2d food %4d wood %4d stone %4d farms %2d know %4u happy %3d trades %u sick %d\n",
+                  T.name, T.era, T.pop, T.housing, reachOf(k), T.food, T.wood, T.stone, T.farms, T.knowledge, T.happiness, T.trades, T.outbreak);
     Serial.printf("    jobs F%d W%d M%d B%d Fi%d H%d G%d T%d E%d C%d  rel:", jobs[J_FARMER], jobs[J_WOOD], jobs[J_MINER],
                   jobs[J_BUILDER], jobs[J_FISHER], jobs[J_HUNTER], jobs[J_GATHER], jobs[J_TRADER], jobs[J_ELDER], jobs[J_CHILD]);
     for (int p = 0; p < MAX_TRIBES; p++) if (p != k && W.t[p].alive) Serial.printf(" %d", W.rel[k][p]);

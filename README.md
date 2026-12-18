@@ -239,7 +239,7 @@ works, when you want to know.
     | Storm | Storm Guard | armed: hunt wolves, keep watch, escort the town's pilgrims, ride out against outlaws and in holy wars |
     | Moon | Moon Scribes | copy books: research and knowledge |
     | Earth | Stonebrothers | help with the town's building works and repairs |
-- **Competition with a bias toward trade**: territories expand as villages grow. Overlapping borders and
+- **Competition with a bias toward trade**: territories expand as villages grow and slowly recede if a town's population declines, letting nature and new settlers reclaim the outskirts. Overlapping borders and
   chopping on a neighbour's land hurt relations. Trade caravans exchange surpluses and improve relations a lot.
   Wolf pelts are a prized trade good (worth about five loads of anything else, six in autumn and winter).
   Rich tribes gift food to starving neighbours. Plunder raids happen only when a tribe is hungry *and* a neighbour
